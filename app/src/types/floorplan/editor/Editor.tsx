@@ -19,7 +19,7 @@ import type { ClaimInput, EditorProps, Json, Parts } from '../../../sdk';
 import { claimForIntent, elementOf, fmtNum, parseUrn, storeyLinkCommands, urnOf } from '../../../sdk';
 import {
   CanvasView, ContextMenu, DecisionBar, FloatingValueBox, KeyMatcher, PickCycler, ShortcutSheet, SnapEngine, SpatialIndex,
-  keyOf, loadScheme, saveScheme, scaleLabel, escapeStep, applyFilter, zoomAt,
+  keyOf, loadScheme, saveScheme, scaleLabel, escapeStep, applyFilter, zoomAt, renderSvg,
   type CanvasPointer, type CanvasViewApi, type CanvasViewProps, type ContextItem, type Emitted, type FilterKind, type PointerInfo, type ResistDecision, type SchemeId, type Snap, type SnapKind, type Tool, type View,
 } from '../../../sdk/ui';
 import { Button, Input, StateView } from '../../../sdk/ui/kit';
@@ -737,12 +737,24 @@ export default function FloorplanEditor(props: EditorProps) {
     : tool.hint(locale);
   const pct = Math.round((view.current.k / K100) * 100);
 
+  // Export › Plan as SVG drawing (#707): what is drawn on this level – walls, openings, rooms, texts and dimensions –
+  // without the underlay, the plot or the level below (those are references, not the plan)
+  const exportSvg = () => {
+    const svg = renderSvg(buildPlanDisplay(sol, { urn, locale, annotations, separators, areaBefore, dimensions: drivingDims as never, stairs }), { width: 1600 });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    a.download = `${(component.component.name || 'floor-plan').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'floor-plan'}.svg`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    say('Plan exported as an SVG drawing.', 'neutral');
+  };
+
   useEditorChrome(props, () => buildPlanChrome({
     tool: toolId, openingKind: opts.opening.kind, readOnly, hasTrace: traceLines.length > 0,
     levels: levels.map(l => ({ value: l.component, label: `${l.level} (${fmtNum(l.elevation / 1000, locale, 2)} m)` })), level: compId,
     view: { heights: heightsMode, ghost: ghostOn, ghostAvailable: !!below, snaps: snapsOn, underlay: pages.length ? { on: underlayOn, trace } : null, plot: plot.items.length ? { on: plotOn } : plotLink?.add.length && !readOnly && props.transact ? { on: false, connect: true } : null, filter, snapKinds },
     zoomPercent: pct,
-    links: { land: opener('myhouse.site'), underlay: opener('myhouse.underlay'), survey: opener('myhouse.survey'), furniture: fitOut('myhouse.furnishing', 'Furniture'), kitchen: fitOut('myhouse.kitchen', 'Kitchen'), bathroom: fitOut('myhouse.bathroom', 'Bathroom'), schedule: opener('myhouse.schedule'), ...(addStorey ? { storey: addStorey } : {}), ...(!readOnly && base.walls.length ? { roomBySize: () => setSizeForm(true) } : {}) },
+    links: { land: opener('myhouse.site'), underlay: opener('myhouse.underlay'), survey: opener('myhouse.survey'), furniture: fitOut('myhouse.furnishing', 'Furniture'), kitchen: fitOut('myhouse.kitchen', 'Kitchen'), bathroom: fitOut('myhouse.bathroom', 'Bathroom'), schedule: opener('myhouse.schedule'), sheet: opener('myhouse.sheet'), ...(addStorey ? { storey: addStorey } : {}), ...(!readOnly && base.walls.length ? { roomBySize: () => setSizeForm(true) } : {}) },
     hasSelection: selection.length > 0,
     status: {
       hint,
@@ -780,6 +792,7 @@ export default function FloorplanEditor(props: EditorProps) {
     // of the tool settings – view commands hand the keys back to the drawing
     zoomIn: () => { zoomBy(1.25); refocus(); }, zoomOut: () => { zoomBy(0.8); refocus(); }, fit: () => { fitAll(); refocus(); }, fitSelection: () => { fitSel(); refocus(); },
     selectAll: () => { selectAll(); refocus(); }, help: () => setHelp(true),
+    exportSvg,
   }));
 
   // on-object toolbar position: the selection's screen box, relative to the host's canvas area (own channel – no

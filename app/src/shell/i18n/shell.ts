@@ -67,6 +67,10 @@ export const SHELL = {
   'undo.invalid': '“{what}” can no longer be undone: it was changed again later. Nothing was changed.',
   'redo.invalid': '“{what}” can no longer be redone: the workspace changed since. Nothing was changed.',
   'undo.projectPart': 'workspace settings',
+  'undo.done': 'Undone: {what}',
+  'redo.done': 'Redone: {what}',
+  'undo.doneAny': 'Undone.',
+  'redo.doneAny': 'Redone.',
 
   // share and account
   'share.button': 'Share',
@@ -125,6 +129,7 @@ export const SHELL = {
   'rail.partMenu': 'Actions for: {name}',
   'rail.openPart': 'Open',
   'rail.openBeside': 'Open alongside the current item',
+  'rail.details': 'Details',
   'rail.busy': 'Finish the current step in the editor before you switch items.',
   'rail.refused': '“{name}” is open but not kept in the rail: the other open items have unfinished steps. Finish or close one of them.',
   'rail.promptTitle': 'Close “{name}”?',

@@ -8,7 +8,7 @@ const ShareDialog = lazy(() => import('./share/ShareDialog'));   // feature 9: s
 import { createPortal } from 'react-dom';
 import { Button, Dialog, I, Icon, Table, cx, menuKey } from '../sdk/ui/kit';
 import { useShell } from './context';
-import { TypeIcon } from './common';
+import { TypeIcon, useVerbs } from './common';
 import { R, href, type Route } from './router';
 import { ext } from './rt';
 import { CommandSearch, shellActions } from './overlays';
@@ -182,8 +182,34 @@ export function railMembers(cur: { components: Record<string, { component: Compo
   return out;
 }
 
+/** SHL-NAV-004 (#698): in the compact (icon-only) rail every entry shows its label beside it on hover and on keyboard
+ *  focus, within 150 ms – the native `title` tooltip took about a second and never showed on focus. The label stays the
+ *  entry's accessible name (aria-label or the visually hidden text), so the tip itself is aria-hidden. Rendered fixed
+ *  in a portal: the rail scrolls and would clip it. Nothing shows while the rail is expanded (the labels are visible). */
+export const RAIL_TIP_MS = 150;
+function useRailTip(nav: React.RefObject<HTMLElement>) {
+  const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const hide = () => { clearTimeout(timer.current); setTip(null); };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const show = (e: React.SyntheticEvent) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]');
+    const rail = nav.current;
+    if (!el || !rail || rail.classList.contains('is-peek') || rail.offsetWidth > 96) { hide(); return; }   // expanded: labels are on screen
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      const r = el.getBoundingClientRect();
+      setTip({ text: el.dataset.tip ?? '', x: rail.getBoundingClientRect().right + 6, y: r.top + r.height / 2 });
+    }, RAIL_TIP_MS);
+  };
+  const handlers = { onMouseOver: show, onFocus: show, onMouseLeave: hide, onBlur: hide, onScroll: hide, onClick: hide };
+  const el = tip ? createPortal(<div className="sh-railtip" aria-hidden="true" data-testid="rail-tip" style={{ left: tip.x, top: tip.y }}>{tip.text}</div>, document.body) : null;
+  return [handlers, el] as const;
+}
+
 export function Rail() {
   const { t, route, snap, navigate } = useShell();
+  const verbs = useVerbs();
   const active = railKey(route);
   const cur = snap.current;
   const items = railItems(cur);
@@ -199,6 +225,7 @@ export function Rail() {
   const [ctx, setCtx] = useState<{ id: string; name: string; x: number; y: number; el: HTMLElement } | null>(null);
   const [peek, setPeek] = useRailOpen(route.page === 'component');
   const navRef = useRef<HTMLElement>(null);
+  const [tipHandlers, tipEl] = useRailTip(navRef);
   const go = (id: string) => { if (cur) switchTo(cur.workspace.id, id, route.page === 'component' && route.params.pane ? { pane: route.params.pane } : {}); };
 
   // owner feedback 2026-12-12: the expanded sidebar STAYS expanded (it is docked beside the canvas, not over it) until
@@ -215,7 +242,7 @@ export function Rail() {
   });
 
   const item = (key: string, icon: ReactNode, label: string, to: string, testid: string, extra?: { sub?: boolean; member?: boolean; keys?: string; onClick?: (e: React.MouseEvent) => void; onContextMenu?: (e: React.MouseEvent<HTMLAnchorElement>) => void; badge?: ReactNode; sr?: string }) => (
-    <a key={key} href={to} className={cx('sh-rail__item', extra?.sub && 'sh-rail__sub', extra?.member && 'sh-rail__member', active === key && 'is-active')} aria-current={active === key ? 'page' : undefined} data-testid={testid} title={extra?.keys ? `${label} (${extra.keys.replace('+', ' ')})` : label} aria-keyshortcuts={extra?.keys}
+    <a key={key} href={to} className={cx('sh-rail__item', extra?.sub && 'sh-rail__sub', extra?.member && 'sh-rail__member', active === key && 'is-active')} aria-current={active === key ? 'page' : undefined} data-testid={testid} data-tip={extra?.keys ? `${label}${extra.sr ?? ''} · ${extra.keys.replace('+', ' ')}` : `${label}${extra?.sr ?? ''}`} aria-keyshortcuts={extra?.keys}
       onClick={extra?.onClick} onContextMenu={extra?.onContextMenu}>
       <span className="sh-rail__icon">{icon}{extra?.badge}</span>
       <span className="sh-rail__label">{label}</span>
@@ -223,11 +250,32 @@ export function Rail() {
     </a>
   );
   const plain = (e: React.MouseEvent) => e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+  /** SHL-NAV-003 (#697): right-click on an item – Open (and beside the open one), then the same Rename, Duplicate and
+   *  Delete as the item's ⋯ menu everywhere (shell/common.tsx, with Undo), and Details. */
+  const railMenu = (id: string): PopGroup[] => {
+    const lc = cur?.components[id];
+    if (!cur || !lc) return [];
+    const ws = cur.workspace.id;
+    const verb = (vid: string): PopItem[] => verbs.items(lc).filter(v => v.id === vid).map(v => ({ id: `part-${vid}`, label: v.label, icon: v.icon && <Icon d={v.icon} size={14} />,
+      onSelect: () => { v.onSelect?.(); if (vid === 'delete' && route.page === 'component' && route.id === id) navigate(R.ws(ws)); } }));
+    return [
+      { items: [
+        { id: 'part-open', label: t('rail.openPart'), onSelect: () => go(id) },
+        ...(route.page === 'component' && route.ws === ws && route.id !== id
+          ? [{ id: 'part-beside', label: t('rail.openBeside'), onSelect: () => { if (route.page === 'component') navigate(R.component(route.ws, route.id, { ...route.params, split: id })); } }] : []),
+      ] },
+      { items: [...verb('rename'), ...verb('duplicate')] },
+      { items: [
+        { id: 'part-details', label: t('rail.details'), icon: <Icon d={I.info} size={14} />, onSelect: () => navigate(R.component(ws, id, { details: 'overview' })) },
+        ...verb('delete'),
+      ] },
+    ];
+  };
   return (
-    <nav ref={navRef} className={cx('sh-rail', peek && 'is-peek')} aria-label={t('rail.main')} data-f6-region="rail">
+    <nav ref={navRef} className={cx('sh-rail', peek && 'is-peek')} aria-label={t('rail.main')} data-f6-region="rail" {...tipHandlers}>
       {/* an icon only (Fabric / Office style «), the words stay as the accessible name and tooltip */}
       <button type="button" className="sh-rail__item sh-rail__expand" data-testid="rail-expand" aria-expanded={peek}
-        aria-label={peek ? t('rail.hideNames') : t('rail.showNames')} title={peek ? t('rail.hideNames') : t('rail.showNames')} onClick={() => setPeek(!peek)}>
+        aria-label={peek ? t('rail.hideNames') : t('rail.showNames')} data-tip={peek ? t('rail.hideNames') : t('rail.showNames')} onClick={() => setPeek(!peek)}>
         <span className="sh-rail__icon"><Icon d={peek ? I.chevronLeft : I.list} size={20} /></span>
       </button>
       {item('home', <Icon d={I.home} size={20} />, t('shell.home'), href(R.home()), 'rail-home')}
@@ -264,7 +312,7 @@ export function Rail() {
               <div key={key} className="sh-rail__set">
                 {link}
                 <button type="button" className="sh-rail__fold" data-testid={`rail-fold-${c.id}`} aria-expanded={open}
-                  aria-label={t(open ? 'rail.hideParts' : 'rail.showParts', { name: c.name, n: ms.length })} title={t(open ? 'rail.hideParts' : 'rail.showParts', { name: c.name, n: ms.length })}
+                  aria-label={t(open ? 'rail.hideParts' : 'rail.showParts', { name: c.name, n: ms.length })} data-tip={t(open ? 'rail.hideParts' : 'rail.showParts', { name: c.name, n: ms.length })}
                   onClick={() => setFolded(f => ({ ...f, [c.id]: open }))}>
                   <Icon d={open ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6'} size={14} />
                 </button>
@@ -280,12 +328,9 @@ export function Rail() {
       {item('settings', <Icon d={I.settings} size={20} />, t('shell.settings'), href(R.settings()), 'rail-settings')}
       {ctx && cur && <PopupMenu label={t('rail.partMenu', { name: ctx.name })} at={{ x: ctx.x, y: ctx.y }} testid="rail-ctx"
         onClose={back => { const el = ctx.el; setCtx(null); if (back) el.focus(); }}
-        groups={[{ items: [
-          { id: 'part-open', label: t('rail.openPart'), onSelect: () => go(ctx.id) },
-          ...(route.page === 'component' && route.ws === cur.workspace.id && route.id !== ctx.id
-            ? [{ id: 'part-beside', label: t('rail.openBeside'), onSelect: () => { if (route.page === 'component') navigate(R.component(route.ws, route.id, { ...route.params, split: ctx.id })); } }] : []),
-        ] }]} />}
+        groups={railMenu(ctx.id)} />}
       {promptEl}
+      {tipEl}
     </nav>
   );
 }
