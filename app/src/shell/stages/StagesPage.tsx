@@ -12,7 +12,7 @@ import { R, href } from '../router';
 import type { ProjectSummary } from '../pages/project';
 import { stageOverview, type StageItem } from './overview';
 
-const pln = (v: number) => `${v.toLocaleString('en-GB')} PLN`;
+const pln = (v: number) => `${v.toLocaleString('en-GB', { maximumFractionDigits: 2 })} PLN`;
 
 export function StagesTab({ summary }: { summary: ProjectSummary }) {
   const { snap, runtime } = useShell();
@@ -30,6 +30,8 @@ export function StagesTab({ summary }: { summary: ProjectSummary }) {
   return <div className="pj-stg" data-testid="stages-page">
     <p className="pj-stg__lead">Phases are a filter, not a container: one wall has its core in the raw open state, its plaster in the developer state.
       Pick a stage in the top bar to see the plan, 3D and schedules as they stand at that stage.</p>
+    {ov.estimate && <p className="pj-stg__lead" data-testid="stages-estimate">Costs are gross, from the cost estimate: {pln(ov.estimate.gross)} in all
+      {ov.estimate.unstaged ? `, of which ${pln(ov.estimate.unstaged)} (${ov.estimate.unstagedLines} of your own line${ov.estimate.unstagedLines === 1 ? '' : 's'}) is in no stage – give those lines a stage in the estimate` : ''}.</p>}
     {BUILD_STAGES.map((s: BuildStage) => {
       const row = ov.stages.find(r => r.stage === s)!;
       const on = f?.mode === 'only' && f.stage === s;
@@ -39,7 +41,7 @@ export function StagesTab({ summary }: { summary: ProjectSummary }) {
             <h2 id={`stg-${s}`} className="pj-stg__title">{STAGE_LABEL[s].en}</h2>
             <p className="pj-stg__hint">{STAGE_HINT[s]}</p>
           </div>
-          <div className="pj-stg__cost" aria-label="Cost so far">{row.cost ? pln(row.cost) : '—'}{row.unpriced ? <span className="pj-stg__note"> · {row.unpriced} line{row.unpriced === 1 ? '' : 's'} without a price</span> : null}</div>
+          <div className="pj-stg__cost" aria-label={ov.estimate ? 'Cost in the estimate (gross)' : 'Cost so far'}>{row.cost ? pln(row.cost) : '—'}{row.unpriced ? <span className="pj-stg__note"> · {row.unpriced} line{row.unpriced === 1 ? '' : 's'} without a price</span> : null}</div>
           <Button size="sm" onClick={() => setStageFilter(on ? null : { stage: s, mode: 'only' })}>{on ? 'Show all stages' : 'Show in views'}</Button>
         </header>
         <div className="pj-stg__cols">

@@ -1,67 +1,125 @@
 // Cost estimate – compute: every quantity line of the connected items, priced by your own price, else the newest
 // catalogue price in the line's unit, else the producer's estimate (Quantities@1.1 unitPrice); plus your own lines.
 // Quantities are amounts to buy (waste is already in them). One product often has several lines (tile area, pieces,
-// packs): only the line in the unit of its newest price is costed, the others are left out so nothing counts twice.
+// packs): only one of them is costed – the packs when there are any (the order quantity, a m² or piece price is
+// turned into a pack price), else the line in the unit of its newest price – the others are listed as repeats so
+// nothing counts twice. Adhesive and grout (kg, l) are materials of their own and are always costed.
+// The building model (SemanticModel) adds floor m² per room, wall surfaces and door and window counts.
 import type { MeasureDef, OutputDef, ReadingStatus, ResolvedInputs } from '../../sdk';
 import { productLabel, readPart, weakest } from '../../sdk';
 import { PART, type CostsPart } from './model';
 
 interface QLine { id: string; item: string; product?: string; unit: string; qty: number; scope: string[]; status: ReadingStatus; unitPrice?: { amount: number } }
-interface Prod { urn: string; id?: string; name: string; supplier?: string; prices?: { amount: number; unit: string; date?: string }[] }
+interface Prod { urn: string; id?: string; name: string; supplier?: string; actual_mm?: { w: number; h: number }; pack?: { pcs: number; m2?: number }; prices?: { amount: number; unit: string; date?: string }[] }
+type Row = Record<string, unknown>;
 export type PriceFrom = 'yours' | 'catalog' | 'estimate' | 'none';
 export interface CostRow {
   key: string; item: string; product: string; supplier: string; unit: string; qty: number;
   price: number | null; from: PriceFrom; total: number; source: string; status?: ReadingStatus; excluded: boolean; extra: boolean;
+  /** VAT rate and amount of the line; `stage` it is paid in (model and own lines) */
+  vatRate: number; vat: number; stage?: string;
+  /** own lines: the line whose quantity this one follows (missing = that line is gone) */
+  link?: string; linkGone?: boolean;
 }
-export interface Estimate { rows: CostRow[]; net: number; vat: number; gross: number; unpriced: number; skipped: number }
+/** A line not costed because the same product is costed in another unit (`of` = the key of the costed line). */
+export interface Repeat { key: string; item: string; qty: number; unit: string; of: string }
+export interface Estimate {
+  rows: CostRow[]; net: number; vat: number; gross: number; unpriced: number; skipped: number;
+  repeats: Repeat[];
+  /** net and VAT per rate, highest rate first */
+  rates: { rate: number; net: number; vat: number }[];
+}
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const compOf = (scope: string[], fallback: string) => scope[0]?.match(/^[^/#]+\/([^/#]+)#/)?.[1] ?? fallback;
-const newest = (p: Prod | undefined, unit?: string) =>
-  (p?.prices ?? []).filter(x => unit === undefined || x.unit === unit).sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')))[0];
+const byDate = <T extends { date?: string }>(xs: T[]) => xs.sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')))[0];
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+/** Units of the product itself (area, pieces, packs, length); kg and l are its adhesive or grout, costed on their own. */
+const SAME = new Set(['m2', 'pcs', 'pack', 'm']);
+
+type MLine = QLine & { stage?: string };
+/** Lines of the building model: floor area per room, net wall surfaces, doors and windows (per stage). */
+function modelLines(payload: unknown): MLine[] {
+  const t = (payload as { tables?: Record<string, Row[]> } | undefined)?.tables ?? {}, out: MLine[] = [];
+  const line = (id: string, item: string, unit: string, rows: Row[], qty: number, stage?: unknown) =>
+    out.push({ id, item, unit, qty, scope: [String(rows[0].urn)], status: weakest(rows.map(r => r.status as ReadingStatus)) ?? 'derived', ...(stage ? { stage: String(stage) } : {}) });
+  for (const r of t.Rooms ?? []) line(`floor:${r.id}`, `Floor – ${r.name || r.id}`, 'm2', [r], num(r.area_m2), 'interior');
+  const walls = (t.Surfaces ?? []).filter(r => r.kind === 'wall');
+  if (walls.length) line('walls', 'Wall surfaces (net, inside)', 'm2', walls, walls.reduce((a, r) => a + num(r.netArea_m2), 0), 'developer');
+  const groups = new Map<string, Row[]>();
+  for (const o of t.Openings ?? []) if (o.kind === 'door' || o.kind === 'window') { const k = `${o.kind}:${o.stage ?? ''}`; groups.set(k, [...groups.get(k) ?? [], o]); }
+  for (const [k, os] of groups) {
+    const st = os[0].stage, name = k === 'door:raw-closed' ? 'External doors' : k === 'door:interior' ? 'Internal doors' : k === 'window:raw-closed' ? 'Windows' : `${os[0].kind === 'door' ? 'Doors' : 'Windows'} (${st || 'no stage'})`;
+    line(k, name, 'pcs', os, os.length, st);
+  }
+  return out;
+}
 
 export function estimate(part: CostsPart, inputs: ResolvedInputs): Estimate {
   const products: Prod[] = (inputs.products ?? []).flatMap(x => { const p = x.payload as { product?: Prod; products?: Prod[] } | undefined; return p?.products ?? (p?.product ? [p.product] : []); });
   const find = (id?: string) => (id ? products.find(p => p.urn === id || p.id === id || p.urn.endsWith(`#${id}`) || p.urn.endsWith(`/${id}`)) : undefined);
-  const rows: CostRow[] = [];
-  let skipped = 0;
-  for (const q of inputs.quantities ?? []) {
-    const lines = (((q.payload as { lines?: QLine[] } | undefined)?.lines) ?? []).filter(l => l.qty > 0);
+  const vatOf = (key: string) => part.vatOf?.[key] ?? part.vat;
+  const rows: CostRow[] = [], repeats: Repeat[] = [];
+  const sources = [
+    ...(inputs.quantities ?? []).map(q => ({ connectorId: q.connectorId, lines: ((q.payload as { lines?: MLine[] } | undefined)?.lines) ?? [] })),
+    ...(inputs.semantic ?? []).map(s => ({ connectorId: s.connectorId, lines: modelLines(s.payload) })),
+  ];
+  for (const q of sources) {
+    const lines = q.lines.filter(l => l.qty > 0);
     const keyOf = (l: QLine) => `${compOf(l.scope, q.connectorId)}#${l.id}`;
-    // per product: the one unit that is costed (newest catalogue price, else a unit you priced, else the first line's)
-    const unitFor = new Map<string, string>();
-    for (const l of lines) if (l.product && !unitFor.has(l.product)) {
-      const mine = lines.filter(x => x.product === l.product), units = new Set(mine.map(x => x.unit));
-      const cat = (find(l.product)?.prices ?? []).filter(x => units.has(x.unit)).sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')))[0]?.unit;
-      unitFor.set(l.product, cat ?? mine.find(x => part.prices[keyOf(x)] !== undefined)?.unit ?? l.unit);
-    }
+    const group = (l: QLine) => (l.product && SAME.has(l.unit) ? l.product : undefined);
+    // per product: the one line that is costed – the packs (the order), else the unit of the newest catalogue price,
+    // else a unit you priced, else the first line's
+    const chosen = new Map<string, QLine>();
+    for (const l of lines) { const g = group(l); if (g && !chosen.has(g)) {
+      const mine = lines.filter(x => group(x) === g), units = new Set(mine.map(x => x.unit));
+      const cat = byDate((find(g)?.prices ?? []).filter(x => units.has(x.unit)))?.unit;
+      chosen.set(g, mine.find(x => x.unit === 'pack') ?? mine.find(x => x.unit === cat) ?? mine.find(x => part.prices[keyOf(x)] !== undefined) ?? l);
+    } }
     for (const l of lines) {
-      if (l.product && unitFor.get(l.product) !== l.unit) { skipped++; continue; }
-      const key = keyOf(l), prod = find(l.product), own = part.prices[key], cat = newest(prod, l.unit)?.amount, est = l.unitPrice?.amount;
+      const g = group(l), key = keyOf(l);
+      if (g && chosen.get(g) !== l) { repeats.push({ key, item: l.item, qty: r2(l.qty), unit: l.unit, of: keyOf(chosen.get(g)!) }); continue; }
+      const prod = g ? find(g) : undefined, own = part.prices[key], est = l.unitPrice?.amount;
+      let cat = byDate((prod?.prices ?? []).filter(x => x.unit === l.unit))?.amount;
+      if (cat === undefined && l.unit === 'pack' && prod?.pack) {   // a m² or piece price turned into a pack price
+        const m2 = prod.pack.m2 ?? (prod.actual_mm ? prod.pack.pcs * prod.actual_mm.w * prod.actual_mm.h / 1e6 : undefined);
+        const p = byDate((prod.prices ?? []).filter(x => (x.unit === 'm2' && m2) || x.unit === 'pcs'));
+        if (p) cat = r2(p.amount * (p.unit === 'pcs' ? prod.pack.pcs : m2!));
+      }
       const [price, from]: [number | null, PriceFrom] = own !== undefined ? [own, 'yours'] : cat !== undefined ? [cat, 'catalog'] : est !== undefined ? [est, 'estimate'] : [null, 'none'];
-      const excluded = part.excluded.includes(key), qty = r2(l.qty);
-      rows.push({ key, item: l.item, product: l.product ? prod?.name ?? productLabel(l.product) : '', supplier: prod?.supplier ?? '', unit: l.unit, qty,
-        price, from, total: price === null || excluded ? 0 : r2(qty * price), source: compOf(l.scope, q.connectorId), status: l.status, excluded, extra: false });
+      const excluded = part.excluded.includes(key), qty = r2(l.qty), total = price === null || excluded ? 0 : r2(qty * price), vatRate = vatOf(key);
+      rows.push({ key, item: l.item, product: g ? prod?.name ?? productLabel(g) : '', supplier: prod?.supplier ?? '', unit: l.unit, qty,
+        price, from, total, source: compOf(l.scope, q.connectorId), status: l.status, excluded, extra: false, vatRate, vat: r2(total * vatRate), ...(l.stage ? { stage: l.stage } : {}) });
     }
   }
-  for (const x of part.extra) rows.push({ key: x.id, item: x.item, product: '', supplier: '', unit: x.unit, qty: x.qty, price: x.price, from: 'yours', total: r2(x.qty * x.price), source: '', excluded: false, extra: true });
-  const net = r2(rows.reduce((a, r) => a + r.total, 0)), vat = r2(net * part.vat);
-  return { rows, net, vat, gross: r2(net + vat), unpriced: rows.filter(r => r.price === null && !r.excluded).length, skipped };
+  for (const x of part.extra) {
+    const linked = x.link ? rows.find(r => r.key === x.link) : undefined, qty = x.link ? linked?.qty ?? 0 : x.qty;
+    const total = r2(qty * x.price), vatRate = x.vat ?? part.vat;
+    rows.push({ key: x.id, item: x.item, product: '', supplier: '', unit: x.unit, qty, price: x.price, from: 'yours', total, source: '', excluded: false, extra: true, vatRate, vat: r2(total * vatRate),
+      ...(x.stage ? { stage: x.stage } : {}), ...(x.link ? { link: x.link, ...(linked ? {} : { linkGone: true }) } : {}) });
+  }
+  const rates = new Map<number, { rate: number; net: number; vat: number }>();
+  for (const r of rows) if (r.total) { const m = rates.get(r.vatRate) ?? { rate: r.vatRate, net: 0, vat: 0 }; m.net = r2(m.net + r.total); m.vat = r2(m.vat + r.vat); rates.set(r.vatRate, m); }
+  const net = r2(rows.reduce((a, r) => a + r.total, 0)), vat = r2(rows.reduce((a, r) => a + r.vat, 0));
+  return { rows, net, vat, gross: r2(net + vat), unpriced: rows.filter(r => r.price === null && !r.excluded).length, skipped: repeats.length, repeats,
+    rates: [...rates.values()].sort((a, b) => b.rate - a.rate) };
 }
 
 const UNIT_TEXT: Record<string, string> = { m2: 'm²', m3: 'm³', lump: 'lump sum' };
 export const unitText = (u: string) => UNIT_TEXT[u] ?? u;
 
+const deps = { parts: [PART], inputs: ['quantities', 'products', 'semantic'] };
 export const outputs: Record<string, OutputDef> = {
-  budget: { dependsOn: { parts: [PART], inputs: ['quantities', 'products'] }, compute: (_c, parts, inputs) => {
+  budget: { dependsOn: deps, compute: (_c, parts, inputs) => {
     const e = estimate(readPart<CostsPart>(parts, PART), inputs);
     const priced = e.rows.filter(r => r.price !== null && !r.excluded);
     return {
-      lines: priced.map(r => ({ id: r.key, quantityRef: r.key, price: { amount: r.price!, unit: r.unit, currency: 'PLN' as const }, source: r.from, total: r.total, status: r.status ?? 'project' })),
-      totals: { net: e.net, gross: e.gross, currency: 'PLN' as const }, status: weakest(priced.map(r => r.status)) ?? 'derived',
+      lines: priced.map(r => ({ id: r.key, quantityRef: r.key, price: { amount: r.price!, unit: r.unit, currency: 'PLN' as const }, source: r.from, total: r.total,
+        vatRate: r.vatRate, vat: r.vat, ...(r.stage ? { stage: r.stage } : {}), status: r.status ?? 'project' })),
+      totals: { net: e.net, vat: e.vat, gross: e.gross, currency: 'PLN' as const }, status: weakest(priced.map(r => r.status)) ?? 'derived',
     };
   } },
-  table: { dependsOn: { parts: [PART], inputs: ['quantities', 'products'] }, compute: (_c, parts, inputs) => {
+  table: { dependsOn: deps, compute: (_c, parts, inputs) => {
     const e = estimate(readPart<CostsPart>(parts, PART), inputs), rows = e.rows.filter(r => !r.excluded);
     const col = (id: string, label: string, money?: boolean) => ({ id, label, type: money || id === 'qty' ? 'number' : 'string', ...(money ? { unit: 'PLN', digits: 2 } : {}) });
     return {

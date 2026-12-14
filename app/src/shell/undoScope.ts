@@ -59,17 +59,30 @@ export function issueOf(c: StepCheck, dir: 'undo' | 'redo', scopePart: Component
 }
 
 /** Undo / redo for the route: per part inside an editor, project-wide elsewhere; or exactly `changeset`.
- *  Returns null when the step was taken, else the issue (nothing changed). */
-export function scopedStep(rt: UndoRuntime, route: UndoRoute, dir: 'undo' | 'redo', nameOf: (id: ComponentId) => string = id => id, changeset?: string): StepIssue | null {
+ *  Returns null when the step was taken, else the issue (nothing changed). `onDone` gets the changeset that was
+ *  undone / redone, so the caller can say so (SHL-NOTE-004: the status bar must not keep showing the undone action). */
+export function scopedStep(rt: UndoRuntime, route: UndoRoute, dir: 'undo' | 'redo', nameOf: (id: ComponentId) => string = id => id, changeset?: string, onDone?: (cs: Changeset | undefined) => void): StepIssue | null {
   const part = partOf(route);
   const t: StepTarget = changeset ? { changeset } : part ? { part } : {};
   const c = check(rt, dir, t);
   const issue = issueOf(c, dir, changeset ? undefined : part, nameOf);
   if (issue || !c.ok) return issue;
   const step = dir === 'undo' ? rt.undoStep : rt.redoStep;
-  if (step) return issueOf(step.call(rt, t), dir, undefined, nameOf);
+  if (step) {
+    const r = step.call(rt, t);
+    const after = issueOf(r, dir, undefined, nameOf);
+    if (!after && r.ok) onDone?.(r.changeset ?? c.changeset);
+    return after;
+  }
   if (dir === 'undo') rt.undo(); else rt.redo();
+  onDone?.(c.changeset);
   return null;
+}
+
+/** The status line after a step that was taken: "Undone: Draw wall" / "Redone: Draw wall". */
+export function doneMessage(dir: 'undo' | 'redo', cs: Changeset | undefined): StepIssue {
+  const what = cs?.label?.trim();
+  return what ? { key: dir === 'undo' ? 'undo.done' : 'redo.done', params: { what } } : { key: dir === 'undo' ? 'undo.doneAny' : 'redo.doneAny' };
 }
 
 /** The part name for messages: the component's name, '' = project settings (`projectLabel`). */

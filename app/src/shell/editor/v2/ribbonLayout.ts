@@ -110,7 +110,7 @@ export function layoutRibbon(c: EditorChrome, x: RibbonContext): RibbonLayout {
   const view: ChromeCommand[] = [
     ...paneCmd('props', ICON.props),
     ...paneCmd('list', ICON.list, undefined, {}, x.labels.list),
-    ...paneCmd('catalog', ICON.catalog, undefined, {}, x.labels.catalog),
+    ...paneCmd('catalog', ICON.catalog, undefined, { keywords: ['from catalog', 'product', 'window', 'door'] }, x.labels.catalog),
     // the item's view options stay ONE menu (a floor plan has a dozen), so Basic / Pro and Full screen stay visible
     viewOptions.length
       ? { id: 'view.options', label: x.labels.viewOptions, icon: ICON.options, kind: 'menu' as const, groupStart: true, items: viewOptions.map(cm => ({ ...cm, groupStart: undefined })), keywords: ['show', 'hide', 'layers'] }

@@ -4,8 +4,10 @@ import { METRICS_BOLD, METRICS_REGULAR, type FontMetrics } from './fonts/metrics
 interface Table { adv: Map<number, number>; gid: Map<number, number>; m: FontMetrics }
 const build = (m: FontMetrics): Table => {
   const adv = new Map<number, number>(), gid = new Map<number, number>();
+  const gids: number[] = [];
+  for (let r = 0; r < m.gidRuns.length; r += 2) for (let k = 0; k < m.gidRuns[r + 1]; k++) gids.push(m.gidRuns[r] + k);
   let i = 0;
-  for (const ch of m.cps) { const cp = ch.codePointAt(0)!; adv.set(cp, m.adv[i]); gid.set(cp, m.gids[i]); i++; }
+  for (const ch of m.cps) { const cp = ch.codePointAt(0)!; adv.set(cp, parseInt(m.adv.slice(3 * i, 3 * i + 3), 36)); gid.set(cp, gids[i]); i++; }
   return { adv, gid, m };
 };
 let tables: { regular: Table; bold: Table } | undefined;

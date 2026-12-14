@@ -33,6 +33,7 @@ export const ICON = {
   opening: 'M3 9h6v6H3zM15 9h6v6h-6zM9 15a6 6 0 0 0 6-6',
   dimension: 'M4 12h16M4 8v8M20 8v8',
   more: 'M4.5 11.5h1v1h-1zM11.5 11.5h1v1h-1zM18.5 11.5h1v1h-1z',
+  export: 'M12 3v12M7 10l5 5 5-5M5 21h14',
   move: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
   copy: 'M8 8h12v12H8zM4 16V4h12',
   rotate: 'M20 12a8 8 0 1 1-3-6.2M20 4v5h-5',
@@ -87,7 +88,7 @@ export interface PlanChromeState {
   };
   zoomPercent: number;
   /** Parts of the project this plan can open (shown only when present). */
-  links: { land?(): void; underlay?(): void; survey?(): void; furniture?(): void; schedule?(): void; kitchen?(): void; bathroom?(): void; storey?(): void; roomBySize?(): void };
+  links: { land?(): void; underlay?(): void; survey?(): void; furniture?(): void; schedule?(): void; kitchen?(): void; bathroom?(): void; storey?(): void; roomBySize?(): void; sheet?(): void };
   hasSelection: boolean;
   status: ChromeStatus;
   summary: string;
@@ -106,6 +107,8 @@ export interface PlanChromeActions {
   zoomIn(): void; zoomOut(): void; fit(): void; fitSelection(): void;
   selectAll(): void;
   help(): void;
+  /** Download the plan as an SVG drawing (Export ▾). */
+  exportSvg(): void;
 }
 
 export function buildPlanChrome(s: PlanChromeState, a: PlanChromeActions): EditorChrome {
@@ -123,28 +126,33 @@ export function buildPlanChrome(s: PlanChromeState, a: PlanChromeActions): Edito
   const action = (id: string, label: string, icon: string, run: () => void, extra: Partial<ChromeCommand> = {}): ChromeCommand => ({ id: `floorplan.${id}`, label, icon, run, ...extra });
   const toggle = (id: string, label: string, icon: string, on: boolean, run: () => void, extra: Partial<ChromeCommand> = {}): ChromeCommand => ({ id: `floorplan.view.${id}`, label, icon, active: on, run, ...extra });
 
+  // SHL-RIB-006 (#707, usability round 8 #14): each command lives in one place and no "More tools" junk drawer.
+  // Draw holds the drawing tools, Modify ▾ only the tools that change what is drawn; adding things (a room by size, a
+  // storey, furniture, an underlay to trace) is Insert. The catalog pane opens from View › Catalog (no second button).
   const draw: ChromeCommand[] = [
-    tool('select'), tool('wall'), tool('room'), opening('door'), opening('window'), tool('dimension'),
-    { id: 'floorplan.moreTools', label: 'More tools', icon: ICON.more, kind: 'menu', groupStart: true, items: [
-      tool('separator', { keywords: ['split room', 'divide room', 'kitchen', 'open plan', 'room separation line', 'zone boundary'] }),
-      tool('move', { groupStart: true }), tool('copy'), tool('rotate'), tool('mirror'), tool('array'), tool('match'),
-      ...(s.hasTrace ? [tool('trace')] : []),
-      ...(s.links.roomBySize ? [action('roomBySize', 'Add a room by size', ICON.ghost, s.links.roomBySize, { keywords: ['room size', 'type room', 'another room', 'second room', 'inside size', 'measured room'] })] : []),
-      ...(s.links.storey ? [action('storey', 'Add a storey above', ICON.ghost, s.links.storey, { groupStart: true, keywords: ['level', 'floor', 'first floor', 'add storey', 'new level', 'upstairs'] })] : []),
+    tool('select'), tool('wall'), tool('room'),
+    tool('separator', { keywords: ['split room', 'divide room', 'kitchen', 'open plan', 'room separation line', 'zone boundary'] }),
+    opening('door'), opening('window'), tool('dimension'),
+    { id: 'floorplan.modify', label: 'Modify', icon: ICON.move, kind: 'menu', groupStart: true, keywords: ['edit', 'transform'], items: [
+      tool('move'), tool('copy'), tool('rotate'), tool('mirror'), tool('array'), tool('match'),
     ] },
+  ];
+  // what the plan is drawn over or from: one menu, so Insert stays one row with Import a file at its end
+  const reference: ChromeCommand[] = [
+    ...(s.links.land ? [action('land', 'Plot and surroundings', ICON.plot, s.links.land, { keywords: ['land', 'site', 'map', 'garden'] })] : []),
+    ...(s.links.underlay ? [action('underlay', 'PDF or DWG underlay', ICON.underlay, s.links.underlay)] : []),
+    ...(s.hasTrace ? [tool('trace')] : []),
+    ...(s.links.survey ? [action('survey', 'Phone measurement', ICON.survey, s.links.survey)] : []),
   ];
   const insert: ChromeCommand[] = [
     tool('text'),
-    action('catalog', 'From catalog', ICON.catalog, () => a.openPane('catalog'), { keywords: ['window', 'door', 'product'] }),
-    ...(s.links.land ? [action('land', 'Plot and surroundings', ICON.plot, s.links.land, { keywords: ['land', 'site', 'map', 'garden'] })] : []),
-    ...(s.links.underlay ? [action('underlay', 'PDF or DWG underlay', ICON.underlay, s.links.underlay)] : []),
-    ...(s.links.survey ? [action('survey', 'Phone measurement', ICON.survey, s.links.survey)] : []),
+    ...(s.links.roomBySize ? [action('roomBySize', 'Room by size', ICON.ghost, s.links.roomBySize, { keywords: ['add a room by size', 'room size', 'type room', 'another room', 'second room', 'inside size', 'measured room'] })] : []),
     // usability round 3: furniture, kitchen units and bathroom fixtures from the drawing (testers only found them via search)
     ...(s.links.furniture ? [action('furniture', 'Furniture', ICON.furniture, s.links.furniture, { groupStart: true, keywords: ['bed', 'sofa', 'wardrobe', 'table', 'chair', 'desk'] })] : []),
     ...(s.links.kitchen ? [action('kitchen', 'Kitchen units', ICON.kitchen, s.links.kitchen, { keywords: ['cabinet', 'sink', 'hob', 'fridge', 'worktop', 'oven'] })] : []),
     ...(s.links.bathroom ? [action('bathroom', 'Bathroom fixtures', ICON.bathroom, s.links.bathroom, { keywords: ['toilet', 'wc', 'basin', 'shower', 'bath', 'tiles'] })] : []),
+    ...(reference.length ? [{ id: 'floorplan.reference', label: 'Reference', icon: ICON.underlay, kind: 'menu' as const, groupStart: true, keywords: ['underlay', 'plot', 'trace', 'survey', 'measurement'], items: reference }] : []),
   ];
-  if (insert.length > 2) insert[2] = { ...insert[2], groupStart: true };
   const check: ChromeCommand[] = [
     action('check', 'Check regulations', ICON.check, () => a.openPane('check'), { keywords: ['remarks', 'to fix', 'rules'] }),
     ...(s.links.schedule ? [action('schedule', 'Room schedule', ICON.schedule, s.links.schedule, { groupStart: true })] : []),
@@ -170,7 +178,14 @@ export function buildPlanChrome(s: PlanChromeState, a: PlanChromeActions): Edito
     { type: 'menu', id: 'view-options', label: 'View options', commands: viewOptions },
   ];
 
+  // Export (#707): the plan as a drawing file, and the way to a printable PDF (its sheet)
+  const exportMenu: ChromeCommand = { id: 'floorplan.export', label: 'Export', icon: ICON.export, kind: 'menu', keywords: ['download', 'svg', 'pdf', 'print', 'drawing file'], items: [
+    action('exportSvg', 'Plan as SVG drawing', ICON.export, a.exportSvg),
+    s.links.sheet ? action('exportPdf', 'PDF for print (on a sheet)', ICON.export, s.links.sheet) : action('exportPdf', 'PDF for print (on a sheet)', ICON.export, () => undefined, { disabled: { reason: 'Add a Sheets item to this workspace first, then place this plan on a sheet.' } }),
+  ] };
+
   return {
+    trailing: [exportMenu],
     tabs: [
       { id: 'draw', label: 'Draw', commands: draw },
       { id: 'insert', label: 'Insert', commands: insert },
@@ -183,6 +198,8 @@ export function buildPlanChrome(s: PlanChromeState, a: PlanChromeActions): Edito
     status: s.status,
     canvasSummary: s.summary,
     more: [
+      // a storey is added from the Level picker on the view bar ("+ Add a storey above"); here for Ctrl K only
+      ...(s.links.storey ? [action('storey', 'Add a storey above', ICON.ghost, s.links.storey, { keywords: ['level', 'floor', 'first floor', 'add storey', 'new level', 'upstairs'] })] : []),
       action('fitSelection', 'Zoom to selection', ICON.fit, a.fitSelection, s.hasSelection ? {} : { disabled: { reason: 'Nothing is selected.' } }),
       action('selectAll', 'Select all', ICON.all, a.selectAll),
       ...(Object.keys(SNAP_LABEL) as SnapKind[]).map(k => toggle(`snap-${k}`, `Snap to ${SNAP_LABEL[k]}`, ICON.snap, s.view.snapKinds[k] !== false, () => a.snapKind(k), { keywords: ['snapping'] })),

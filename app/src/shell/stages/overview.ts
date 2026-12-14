@@ -1,8 +1,9 @@
 // The Stages overview (construction stages, 2026-12-12): per stage what is in it, what is missing and what it costs.
 // Pure: it reads the open workspace (items + their outputs) and never writes. Items are counted by their stage (own
-// setting or type default); building elements by the `stage` column of the semantic model; costs from the priced
-// lines of the items' Quantities outputs.
-import { BUILD_STAGES, itemStage, type BuildStage } from '../../contracts/stages';
+// setting or type default); building elements by the `stage` column of the semantic model. Costs come from the cost
+// estimate (its Budget lines, gross: a line's own stage, else the stage of the item it comes from), so the stages add
+// up to the estimate's total; without an estimate, from the priced lines of the items' Quantities outputs.
+import { BUILD_STAGES, isBuildStage, itemStage, type BuildStage } from '../../contracts/stages';
 import type { ComponentId, LoadedComponent } from '../../core/model';
 
 export interface StageItem { id: ComponentId; name: string; type: string; stage: BuildStage | null; own: boolean }
@@ -15,11 +16,16 @@ export interface StageRow {
   cost: number;            // PLN, priced lines only
   unpriced: number;        // lines with no price
 }
-export interface Overview { stages: StageRow[]; mixed: StageItem[] }
+export interface Overview {
+  stages: StageRow[]; mixed: StageItem[];
+  /** when the workspace has a cost estimate: its gross total and the part of it in no stage */
+  estimate?: { gross: number; unstaged: number; unstagedLines: number };
+}
 
 type Row = Record<string, unknown>;
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const r1 = (v: number) => Math.round(v * 10) / 10;
+const r2 = (v: number) => Math.round(v * 100) / 100;
 const typeOf = (c: LoadedComponent) => c.component.type.id.replace(/^myhouse\./, '');
 
 export function stageOverview(live: LoadedComponent[], outputs: Record<ComponentId, Record<string, unknown>>): Overview {
@@ -44,6 +50,23 @@ export function stageOverview(live: LoadedComponent[], outputs: Record<Component
       if (typeof price === 'number') m.cost += num(l.qty) * (1 + num(l.waste)) * price; else m.unpriced++;
     }
     money.set(it.stage, m);
+  }
+  // the cost estimate, when there is one, replaces the rough per-item prices
+  const budgets = live.filter(c => typeOf(c) === 'costs').map(c => outputs[c.component.id]?.budget as { lines?: Row[] } | undefined).filter(b => b?.lines);
+  let estimate: Overview['estimate'];
+  if (budgets.length) {
+    money.clear();
+    const stageOf = new Map(items.map(i => [i.id, i.stage]));
+    let gross = 0, unstaged = 0, unstagedLines = 0;
+    for (const b of budgets) for (const l of b!.lines!) {
+      const amount = num(l.total) + num(l.vat), ref = String(l.quantityRef ?? '');
+      const st = isBuildStage(l.stage) ? l.stage : ref.includes('#') ? stageOf.get(ref.split('#')[0]) ?? null : null;
+      gross += amount;
+      if (!st) { unstaged += amount; unstagedLines++; continue; }
+      const m = money.get(st) ?? { cost: 0, unpriced: 0 };
+      m.cost += amount; money.set(st, m);
+    }
+    estimate = { gross: r2(gross), unstaged: r2(unstaged), unstagedLines };
   }
   const building = has('floorplan', 'model');
   const stages: StageRow[] = BUILD_STAGES.map(stage => {
@@ -85,8 +108,8 @@ export function stageOverview(live: LoadedComponent[], outputs: Record<Component
       if (!has('lighting')) missing.push('No lighting');
     }
     const m = money.get(stage) ?? { cost: 0, unpriced: 0 };
-    return { stage, items: items.filter(i => i.stage === stage), quantities: q, missing, cost: Math.round(m.cost), unpriced: m.unpriced };
+    return { stage, items: items.filter(i => i.stage === stage), quantities: q, missing, cost: estimate ? r2(m.cost) : Math.round(m.cost), unpriced: m.unpriced };
   });
   const BUILDING = new Set(['myhouse.floorplan', 'myhouse.model']);
-  return { stages, mixed: items.filter(i => !i.stage && BUILDING.has(i.type)) };
+  return { stages, mixed: items.filter(i => !i.stage && BUILDING.has(i.type)), ...(estimate ? { estimate } : {}) };
 }

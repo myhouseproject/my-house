@@ -82,7 +82,7 @@ describe('floor plan declaration (real editor, each kind of selection)', () => {
 
 // ---------- pure builder ----------
 const noop = () => undefined;
-const A: PlanChromeActions = { tool: noop, openPane: noop, toggle: noop, filter: noop, snapKind: noop, openLevel: noop, zoomIn: noop, zoomOut: noop, fit: noop, fitSelection: noop, selectAll: noop, help: noop };
+const A: PlanChromeActions = { tool: noop, openPane: noop, toggle: noop, filter: noop, snapKind: noop, openLevel: noop, zoomIn: noop, zoomOut: noop, fit: noop, fitSelection: noop, selectAll: noop, help: noop, exportSvg: noop };
 const S = (o: Partial<PlanChromeState> = {}): PlanChromeState => ({
   tool: 'select', openingKind: 'door', readOnly: false, hasTrace: false, levels: [], level: 'a',
   view: { heights: false, ghost: false, ghostAvailable: false, snaps: true, underlay: null, plot: null, filter: new Set(['wall', 'opening', 'room', 'annotation', 'other']), snapKinds: {} },
@@ -92,9 +92,10 @@ const S = (o: Partial<PlanChromeState> = {}): PlanChromeState => ({
 const cmd = (x: EditorChrome, id: string) => chromeCommands(x).find(k => k.id === id)!;
 
 describe('buildPlanChrome', () => {
-  it('Draw = Select, Wall, Room, Door, Window, Dimension + More tools; keys from the scheme, Window = O, F never', () => {
+  it('Draw = Select, Wall, Room, Room separator, Door, Window, Dimension + Modify; keys from the scheme, Window = O, F never', () => {
     const x = buildPlanChrome(S(), A);
-    expect(x.tabs[0].commands.map(k => k.id)).toEqual(['floorplan.select', 'floorplan.wall', 'floorplan.room', 'floorplan.door', 'floorplan.window', 'floorplan.dimension', 'floorplan.moreTools']);
+    expect(x.tabs[0].commands.map(k => k.id)).toEqual(['floorplan.select', 'floorplan.wall', 'floorplan.room', 'floorplan.separator', 'floorplan.door', 'floorplan.window', 'floorplan.dimension', 'floorplan.modify']);
+    expect(cmd(x, 'floorplan.modify').items?.map(k => k.id)).toEqual(['floorplan.move', 'floorplan.copy', 'floorplan.rotate', 'floorplan.mirror', 'floorplan.array', 'floorplan.match']);
     expect(cmd(x, 'floorplan.wall').action).toBe('tool.wall');
     expect(cmd(x, 'floorplan.door').action).toBe('tool.opening');
     expect(cmd(x, 'floorplan.window').shortcut).toBe('O');
@@ -116,10 +117,21 @@ describe('buildPlanChrome', () => {
     expect(cmd(x, 'floorplan.view.heights').disabled).toBeFalsy();
   });
   it('links to other parts appear only when the project has them (no placeholders)', () => {
-    expect(buildPlanChrome(S(), A).tabs[1].commands.map(k => k.id)).toEqual(['floorplan.text', 'floorplan.catalog']);
+    expect(buildPlanChrome(S(), A).tabs[1].commands.map(k => k.id)).toEqual(['floorplan.text']);
     const x = buildPlanChrome(S({ links: { survey: noop, schedule: noop } }), A);
-    expect(x.tabs[1].commands.map(k => k.id)).toEqual(['floorplan.text', 'floorplan.catalog', 'floorplan.survey']);
+    expect(x.tabs[1].commands.map(k => k.id)).toEqual(['floorplan.text', 'floorplan.reference']);
+    const all = buildPlanChrome(S({ hasTrace: true, links: { roomBySize: noop, storey: noop, furniture: noop, land: noop, underlay: noop } }), A);
+    expect(all.tabs[1].commands.map(k => k.id)).toEqual(['floorplan.text', 'floorplan.roomBySize', 'floorplan.furniture', 'floorplan.reference']);
+    expect(cmd(all, 'floorplan.reference').items?.map(k => k.id)).toEqual(['floorplan.land', 'floorplan.underlay', 'floorplan.trace']);
+    expect(all.more?.map(k => k.id)).toContain('floorplan.storey');      // the Level picker adds storeys; Ctrl K too
     expect(x.tabs[2].commands.map(k => k.id)).toEqual(['floorplan.check', 'floorplan.schedule']);
+  });
+  it('SHL-RIB-006 (#707): Export ▾ on the plan – SVG drawing, and PDF via its sheet (greyed with a reason without one)', () => {
+    const x = buildPlanChrome(S(), A);
+    expect(x.trailing?.map(k => k.id)).toEqual(['floorplan.export']);
+    expect(cmd(x, 'floorplan.exportSvg').disabled).toBeFalsy();
+    expect(cmd(x, 'floorplan.exportPdf').disabled).toEqual({ reason: expect.stringContaining('Sheets') });
+    expect(cmd(buildPlanChrome(S({ links: { sheet: noop } }), A), 'floorplan.exportPdf').disabled).toBeFalsy();
   });
   it('view bar: level picker only with several levels, View options holds the rare toggles; zoom is host-rendered', () => {
     const one = buildPlanChrome(S(), A).viewBar!;

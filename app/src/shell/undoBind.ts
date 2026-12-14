@@ -4,13 +4,15 @@
 import type { ProjectRuntime } from '../core/runtime';
 import type { T } from './i18n';
 import { notify } from './notify/notify';
-import { partNamer, scopedStep, type StepIssue } from './undoScope';
+import { doneMessage, partNamer, scopedStep, type StepIssue } from './undoScope';
 
 const say = (t: T, issue: StepIssue | null) => { if (issue) notify({ kind: 'result', text: t(issue.key as never, issue.params as never) }); };
+/** A step that was taken replaces the message about the change it undid (SHL-NOTE-004). */
+const sayDone = (t: T, dir: 'undo' | 'redo') => (cs: Parameters<typeof doneMessage>[1]) => say(t, doneMessage(dir, cs));
 
 /** Undo / redo exactly `changeset` (same rules as the editor's Undo); refusals → a status message. */
 export function stepChangeset(rt: ProjectRuntime, t: T, dir: 'undo' | 'redo', changeset: string): boolean {
-  const issue = scopedStep(rt as never, { page: '' }, dir, partNamer(rt, t('undo.projectPart' as never)), changeset);
+  const issue = scopedStep(rt as never, { page: '' }, dir, partNamer(rt, t('undo.projectPart' as never)), changeset, sayDone(t, dir));
   say(t, issue);
   return !issue;
 }
@@ -31,5 +33,5 @@ export function bindUndoSince(rt: ProjectRuntime, t: T, from: number): () => voi
 
 /** Ctrl K / keyboard Undo-Redo for a route: per part in an editor, project-wide elsewhere. */
 export function stepRoute(rt: ProjectRuntime, t: T, route: { page: string; ws?: string; id?: string }, dir: 'undo' | 'redo'): void {
-  say(t, scopedStep(rt as never, route, dir, partNamer(rt, t('undo.projectPart' as never))));
+  say(t, scopedStep(rt as never, route, dir, partNamer(rt, t('undo.projectPart' as never)), undefined, sayDone(t, dir)));
 }
