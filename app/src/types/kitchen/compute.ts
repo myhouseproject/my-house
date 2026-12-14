@@ -64,7 +64,8 @@ export function analyze(part: KitchenPart, inputs: ResolvedInputs | undefined): 
         en: `[D-CEILING] ${nm(x, 'en')}: top ${Math.round(x.z1)} mm > ceiling ${Math.round(room.clearHeight)} mm${room.clearHeightKnown ? '' : ' (assumed)'}` } });
       for (const o of room.openings.filter(o => o.wall === wall.id)) {
         const du = Math.min(x.u1, o.u1) - Math.max(x.u0, o.u0), dz = Math.min(x.z1, o.head) - Math.max(x.z0, o.sill);
-        if (du > 0.5 && dz > 0.5 && x.unit.type !== 'filler') findings.push({ code: 'opening', severity: o.kind === 'window' ? 'warning' : 'error', item: x.unit.id, value_mm: r1(du), message: { pl: `${nm(x, 'pl')} zasłania ${o.kind === 'window' ? 'okno' : 'otwór'} ${o.label} (${Math.round(du)} mm)`, en: `${nm(x, 'en')} blocks ${o.kind} ${o.label} (${Math.round(du)} mm)` } });
+        // round 10: a base unit (sink, hob…) under a window is normal – only tall and wall units block a window
+        if (du > 0.5 && dz > 0.5 && x.unit.type !== 'filler' && !(o.kind === 'window' && x.row === 'base' && !isTall(x.unit.type))) findings.push({ code: 'opening', severity: o.kind === 'window' ? 'warning' : 'error', item: x.unit.id, value_mm: r1(du), message: { pl: `${nm(x, 'pl')} zasłania ${o.kind === 'window' ? 'okno' : 'otwór'} ${o.label} (${Math.round(du)} mm)`, en: `${nm(x, 'en')} blocks ${o.kind} ${o.label} (${Math.round(du)} mm)` } });
       }
     }
     if (lr.zone && !polygonInside(lr.zone, room.polygon, 2)) findings.push({ code: 'clearance', severity: 'warning', item: lr.run.id, value_mm: part.settings.clearanceFront, message: { pl: `Przed ciągiem ${lr.run.id} brak ${part.settings.clearanceFront} mm wolnej przestrzeni`, en: `Less than ${part.settings.clearanceFront} mm free in front of run ${lr.run.id}` } });
