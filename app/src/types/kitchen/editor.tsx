@@ -11,6 +11,7 @@ import { Drawing2DView, FocusMark, IK_ICON, type IkAdapter, type IkCaps, type Ik
 import { type Analysis, type LRun, type LUnit, analyze } from './compute';
 import { type Pt, centroid, dot, nearestWall, roomAt, sub } from './kit';
 import { roomForPurpose } from './rooms';
+import { hoodPlan } from './hood';
 import { STYLES, styleById } from '../../kernel/interiors/styles';
 import { DEFAULT_RATES } from './price';
 import { RATE_KEYS, kitchenChip, kitchenPrice, money, rateLabel } from './priceView';
@@ -59,6 +60,12 @@ export default function KitchenEditor(props: EditorProps) {
     const u = dot(sub(p, lr.wall!.a), lr.wall!.dir);
     return lr.units.filter(x => x.row === row && x.unit.id !== self && (x.u0 + x.u1) / 2 < u).length;
   };
+  /** Round 10: a hood dropped over the hob stays there (hood.ts); false = no hob under the point. */
+  const hoodOverHob = (lr: LRun, at: Pt, hood: { id: string; width: number; exists: boolean }, g: string): boolean => {
+    const plan = hoodPlan(part, lr, dot(sub(at, lr.wall!.a), lr.wall!.dir), hood);
+    for (const c of plan ?? []) grouped(c.type, c.payload, g, 'Hood over the hob');
+    return !!plan;
+  };
   const place = (entry: string, at: Pt) => {
     const [type, w] = entry.split(':') as [UnitType, string]; const width = Number(w);
     const rm = roomAt(a.ctx, at); if (!rm) return fail('Click inside a room – cabinets stand against a wall of the room.');
@@ -78,6 +85,7 @@ export default function KitchenEditor(props: EditorProps) {
       const before = index === 0 && first.length > 0 && lr.units.every(x => x.row === row) && lr.wall ?   // both rows share the start: only when the other row is empty
         dot(sub(at, lr.wall.a), lr.wall.dir) < first[0].u0 : false;
       const g = `place:${id}`;
+      if (type === 'hood' && hoodOverHob(lr, at, { id, width, exists: false }, g)) return ok(`Hood ${width} added over the hob of run ${lr.run.id}.`, id);
       if (before) {
         const start = Math.max(0, Math.round(lr.run.start - width));
         grouped('kitchen.setRun', { id: lr.run.id, start }, g, `Insert ${UNIT_LABEL[type].en}`);
@@ -107,6 +115,7 @@ export default function KitchenEditor(props: EditorProps) {
     const u = unitOf(id); if (!u || !u.lr.wall) return fail('That unit is gone.');
     const rm = roomAt(a.ctx, to), nw = rm ? nearestWall(rm, to) : undefined;
     if (!nw || rm!.id !== u.lr.room?.id || nw.wall.id !== u.lr.wall.id) return fail('Units move along their run – to use another wall, delete the unit and place it there.');
+    if (u.x.unit.type === 'hood' && hoodOverHob(u.lr, to, { id, width: u.x.unit.width, exists: true }, `move:${id}:${Date.now()}`)) return ok(`${nameOf(u.x)} moved over the hob.`);
     run('kitchen.moveUnit', { run: u.lr.run.id, unit: id, index: indexAt(u.lr, u.x.row, to, id) }, `Move ${nameOf(u.x)}`);
     return ok(`${nameOf(u.x)} moved along run ${u.lr.run.id}.`);
   };
@@ -134,7 +143,12 @@ export default function KitchenEditor(props: EditorProps) {
     const ws = component.component.workspace, me = component.component.id;
     const live = Object.values(props.project?.components ?? {}).filter(c => !c.component.lifecycle.deleted);
     const mine = live.find(c => c.component.type.id === 'myhouse.schedule' && c.component.connectors.some(k => k.target.port === 'quantities' && k.source.component === me));
-    if (mine) { props.openComponent?.(mine.component.id); return; }
+    // round 10: rows said "whole house" – the list reads where the units stand (the kitchen's placements)
+    const placements = (target: string) => ({ type: 'core.connect', target: `${ws}/${target}`, payload: { connector: { id: 'c-placements', target: { port: 'placements' }, source: { component: me, port: 'placements' }, policy: 'live' } } as unknown as Json, label: 'Order list' });
+    if (mine) {
+      if (!readOnly && props.transact && !mine.component.connectors.some(k => k.target.port === 'placements')) props.transact('Order list names the kitchen', [placements(mine.component.id)] as never);
+      props.openComponent?.(mine.component.id); return;
+    }
     if (readOnly || !props.transact) return;
     const taken = new Set(Object.keys(props.project?.components ?? {}));
     let id = `order-list-${me}`.slice(0, 40); for (let i = 2; taken.has(id); i++) id = `order-list-${me}-${i}`.slice(0, 44);
@@ -142,6 +156,7 @@ export default function KitchenEditor(props: EditorProps) {
     props.transact('Order list for the kitchen', [
       { type: 'core.createComponent', target: `${ws}/`, payload: { id, type: 'myhouse.schedule', name: 'Kitchen order list', ...(folder ? { folder } : {}) } as Json, label: 'Order list' },
       { type: 'core.connect', target: `${ws}/${id}`, payload: { connector: { id: 'c-quantities', target: { port: 'quantities' }, source: { component: me, port: 'quantities' }, policy: 'live' } } as unknown as Json, label: 'Order list' },
+      placements(id),
       { type: 'schedule.setTemplate', target: `${ws}/${id}`, payload: { template: 'shopping' } as Json, label: 'Order list' },
     ] as never);
     frame?.report?.('Kitchen order list created – units, worktop and plinth with prices.', { undo: true });
@@ -191,13 +206,15 @@ function UnitProps({ x, lr, readOnly, mode, run }: { x: LUnit; lr: LRun; readOnl
       <FocusMark><Select label="Module width" value={String(x.unit.width)} disabled={readOnly} options={[...new Set([...MODULE_WIDTHS, x.unit.width])].sort((p, q) => p - q).map(w => ({ value: String(w), label: `${w} mm` }))} onChange={v => run('kitchen.setUnit', { run: lr.run.id, unit: x.unit.id, width: Number(v) }, 'Module width')} /></FocusMark>
       <NumberField label="Body height (empty = system)" value={x.unit.height ?? null} emptyText="system" min={1} disabled={readOnly} onCommit={v => run('kitchen.setUnit', { run: lr.run.id, unit: x.unit.id, height: v }, 'Body height')} />
       <Input key={x.unit.id + (x.unit.label ?? '')} label="Label" defaultValue={x.unit.label ?? ''} disabled={readOnly} onBlur={e => { const v = e.target.value.trim(); if ((v || null) !== (x.unit.label ?? null)) run('kitchen.setUnit', { run: lr.run.id, unit: x.unit.id, label: v || null }, 'Label'); }} />
+      {/* round 10 (INT-KITCH-010): the run's offset from the corner is in plain sight, not under "More" – a run starts
+          where it is put, and the number says where that is */}
+      <NumberField label={`Run ${lr.run.id} starts from corner ${lr.wall?.corners[0] ?? ''} (mm)`} value={lr.run.start} min={0} disabled={readOnly} onCommit={v => run('kitchen.setRun', { id: lr.run.id, start: v }, 'Run start')} />
       <div className="ik-row">
         <Button size="sm" disabled={readOnly || i <= 0} onClick={() => run('kitchen.moveUnit', { run: lr.run.id, unit: x.unit.id, index: i - 1 }, 'Move left')}>Move left</Button>
         <Button size="sm" disabled={readOnly || i >= row.length - 1} onClick={() => run('kitchen.moveUnit', { run: lr.run.id, unit: x.unit.id, index: i + 1 }, 'Move right')}>Move right</Button>
       </div>
     </PropsSection>
     <PropsSection tier="more" kind="kitchen-run" title={`Run ${lr.run.id}`}>
-      <NumberField label={`Run start from corner ${lr.wall?.corners[0] ?? ''}`} value={lr.run.start} min={0} disabled={readOnly} onCommit={v => run('kitchen.setRun', { id: lr.run.id, start: v }, 'Run start')} />
       <Button size="sm" variant="danger" disabled={readOnly} onClick={() => run('kitchen.removeRun', { id: lr.run.id }, 'Delete the run')}>Delete run {lr.run.id}</Button>
     </PropsSection>
     <PropsSection tier="technical" mode={mode}>
@@ -232,7 +249,7 @@ function PartProps({ part, a, readOnly, run }: { part: KitchenPart; a: Analysis;
     </PropsSection>
     <KitchenPriceSection part={part} a={a} readOnly={readOnly} run={run} />
     <PropsSection tier="more" kind="kitchen-part" title="Runs">
-      <ul>{a.runs.map(r => <li key={r.run.id}><span>Run {r.run.id} · {r.run.room}.{r.run.wall}</span><span>{fmt(r.end - r.run.start)} mm</span></li>)}</ul>
+      <ul>{a.runs.map(r => <li key={r.run.id}><span>Run {r.run.id} · {r.run.room}.{r.run.wall} · starts {fmt(r.run.start)} mm from {r.wall?.corners[0] ?? 'the corner'}</span><span>{fmt(r.end - r.run.start)} mm</span></li>)}</ul>
       {!a.runs.length && <p className="ik-muted">No runs yet – place a cabinet near a wall.</p>}
     </PropsSection>
   </>;

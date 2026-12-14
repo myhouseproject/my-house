@@ -80,6 +80,18 @@ describe('Shopping list schedule', () => {
   });
 });
 
+describe('shopping rows – kitchen order list (round 10, INT-KITCH-009)', () => {
+  it('units and the run-wide worktop line name the kitchen room through its placements, not the whole house', () => {
+    const kq = { lines: [
+      { id: 'kit.sink-800', item: 'Sink unit 800', unit: 'pcs', qty: 1, scope: ['d/k#D5'], status: 'project', derivation: '' },
+      { id: 'kit.worktop', item: 'Worktop 38 mm', unit: 'm', qty: 3, scope: ['d/k#C1'], status: 'project', derivation: '' },
+    ] };
+    const placed = [{ urn: 'd/k#D5', room: 'd/p#R02' }, { urn: 'd/k#C1.worktop1', room: 'd/p#R02' }];
+    const r = shoppingRows([kq as never], placed, []);
+    expect(r.map(x => x.room)).toEqual(['d/p#R02', 'd/p#R02']);
+  });
+});
+
 describe('LIB-CAT-010: order list names own products', () => {
   it('a product missing from the products input shows a readable name, not its address', () => {
     const own = { lines: [{ id: 't', item: 'Floor tile – area', product: 'renovation/catalog#new-product', unit: 'm2', qty: 3, scope: ['d/c#S1'], status: 'project', derivation: '' }] };
