@@ -51,7 +51,7 @@ and merge). Read this together with `AGENTS.md`,
   create and merge PRs with `gh api`.
 - **Every stage must pass all the gates:**
   - typecheck, vitest and build (vitest includes the S7 guards: `src/deadcode.test.ts`, `src/sdk/ui/css-lint.test.ts`);
-  - `bundle-size.mjs` (boot ≤ 310 KB gz, each `types/*` folder ≤ 28 KB, shell ≤ 300 KB);
+  - `bundle-size.mjs` (boot ≤ 320 KB gz, each `types/*` folder ≤ 28 KB, shell ≤ 300 KB);
   - e2e on desktop and on phone;
   - the a11y audit with zero violations;
   - the `host-canvas` e2e (canvas share ≥ 58 % with the pane open, ≥ 76 % with it closed, at 1440×900; lowered from

@@ -2,8 +2,9 @@
 //  • shell – index.html entry + its static imports (react, shell UI, design system): paints the loading screen and
 //    the shell chrome. Budget 300 KB gz.
 //  • boot  – the dynamically imported boot chunk (runtime, engine, built-in component types: compute + commands)
-//    + its static imports not already in the shell. Loaded in parallel right after the shell. Budget 310 KB gz
-//    (350 until boot-budget v2, which brought it from 347.5 to ~311 KB: lazy fixtures, one shared interiors kit;
+//    + its static imports not already in the shell. Loaded in parallel right after the shell. Budget 320 KB gz
+//    (310 until 2026-12-14, raised by the owner to keep building; the 5–10 KB trim pass is issue #839;
+//    350 until boot-budget v2, which brought it from 347.5 to ~311 KB: lazy fixtures, one shared interiors kit;
 //    330 until boot-trim2, which brought it from 327.9 to ~304 KB: editor-only exports out of boot modules, split
 //    string tables, build target = the runtime browser floor).
 //  • per type – no single types/<name> folder may put more than TYPE_BOOT_BUDGET_KB (boot-cost.mjs) into boot
@@ -15,7 +16,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { bootCost, overBudgetTypes, TYPE_BOOT_BUDGET_KB } from './boot-cost.mjs';
 
-const BOOT_BUDGET = 310;
+const BOOT_BUDGET = 320;
 const dist = process.argv[2] ?? 'app/dist', out = process.argv[3];
 const mpath = join(dist, '.vite/manifest.json');
 if (!existsSync(mpath)) { console.error('no Vite manifest – build with build.manifest = true'); process.exit(1); }
