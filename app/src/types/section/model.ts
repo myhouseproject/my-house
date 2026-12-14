@@ -72,6 +72,16 @@ export function migrateSectionV1(old: unknown): Record<string, unknown> {
 }
 export const defaultSection = (): SectionPart => SectionPart.parse({});
 
+/** The first free section name (OUT-SECT-006, usability round 8b): A-A, B-B … Z-Z, then A1-A1 …, skipping the names
+ *  the other sections of the workspace already use. */
+export function nextSectionName(taken: Iterable<string>): string {
+  const used = new Set([...taken].map(n => n.trim().toUpperCase()));
+  for (let round = 0; ; round++) for (let i = 0; i < 26; i++) {
+    const c = String.fromCharCode(65 + i) + (round ? String(round) : '');
+    if (!used.has(`${c}-${c}`)) return `${c}-${c}`;
+  }
+}
+
 export type P2 = [number, number];
 export interface BuildingIn {
   levels: {

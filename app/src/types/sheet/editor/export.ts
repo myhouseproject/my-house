@@ -34,4 +34,13 @@ export function download(bytes: Uint8Array, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-export const fileName = (title: string, rev: string) => `${title.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/Ł/g, 'L').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'arkusze'}-rev-${rev}.pdf`;
+const slug = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/Ł/g, 'L').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+/** The sheet set's default names: they say nothing, so the file is named after the workspace alone. */
+const DEFAULT_SET = /^(sheets|arkusze)$/i;
+/** PDF file name (OUT-SHEET-008, usability round 9): the workspace (or the title block's project name), the set's own
+ *  title when it has one, and the revision – "Dom-Gruszowa-rev-A.pdf", not "Sheets-rev-draft.pdf". */
+export const fileName = (project: string, title: string, rev: string) => {
+  const parts = [slug(project), DEFAULT_SET.test(title.trim()) ? '' : slug(title)].filter(Boolean);
+  const base = [...new Set(parts)].join('-') || 'sheets';
+  return `${base}-rev-${rev.replace(/[^A-Za-z0-9+]+/g, '-').replace(/^-|-$/g, '') || 'draft'}.pdf`;
+};

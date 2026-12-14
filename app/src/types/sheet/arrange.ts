@@ -64,6 +64,29 @@ export function placeOn(part: SheetSetPart, target: SheetPart | undefined, d: Dr
   return elsewhere(part, d, pref);
 }
 
+/** Height a table needs before it may continue on a "table (cont.)" page: title, headings and a few rows (mm). */
+export const TABLE_MIN_H = 40;
+export interface TablePlacement { sheet?: string; newSheet?: string; resize?: SheetSetPart['size']; x: number; y: number; w: number }
+/** Where "Add schedule" puts a table (OUT-SHEET-013, usability round 10): the sheet on screen whenever a column of
+ *  `w` mm is free there – the whole table when it fits, else its first rows, the rest continuing on extra pages (a
+ *  table paginates, a drawing does not) – then that sheet grown to the next paper size, and only then a new sheet. */
+export function placeTable(part: SheetSetPart, target: SheetPart | undefined, w: number, fullH: number, opts: { canGrow?: boolean } = {}): TablePlacement {
+  const corner = (slot: { x: number; y: number }, h: number) => ({ x: Math.round(slot.x - w / 2), y: Math.round(slot.y - h / 2) });
+  if (target) {
+    const area = sheetArea(part, target), taken = takenOn(target);
+    for (const h of [fullH, Math.min(fullH, TABLE_MIN_H)]) {
+      const slot = findSlot(taken, area, w, h);
+      if (slot) return { sheet: target.id, ...corner(slot, h), w };
+    }
+    if (opts.canGrow) for (const bigger of grow(part, target)) {
+      const h = Math.min(fullH, TABLE_MIN_H), slot = findSlot(taken, usableArea(bigger, target.orientation ?? part.orientation), w, h);
+      if (slot) return { sheet: target.id, resize: bigger, ...corner(slot, h), w };
+    }
+  }
+  const area = usableArea(part.size, part.orientation);
+  return { newSheet: nextId('A', part.sheets.map(s => s.id)), x: Math.round(area.x0 + 4), y: Math.round(area.y0 + 4), w };
+}
+
 const grow = (part: SheetSetPart, target: SheetPart) => SIZES.slice(SIZES.indexOf(target.size ?? part.size) + 1);
 
 function elsewhere(part: SheetSetPart, d: Drawing | undefined, pref: number): Placement {

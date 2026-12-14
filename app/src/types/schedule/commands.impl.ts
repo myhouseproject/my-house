@@ -50,6 +50,7 @@ const impl = {
     return put(parts, { ...m, hidden: [...hidden].sort() });
   } }),
   'schedule.setTotals': body<P<'setTotals'>>({ update: (_ctx, parts, p) => put(parts, { ...part(parts), totals: p.on }) }),
+  'schedule.setTotalsTop': body<P<'setTotalsTop'>>({ update: (_ctx, parts, p) => put(parts, { ...part(parts), totalsTop: p.top }) }),
   'schedule.setGroupBy': body<P<'setGroupBy'>>({ update: (_ctx, parts, p) => {
     const m = part(parts), ids = allColumnIds(m);
     const bad = p.columns.find(c => !ids.includes(c));

@@ -1,6 +1,7 @@
 // Fixtures on a tiled surface and grout joints close to their edges (synthetic room, no project data).
 import { describe, expect, it } from 'vitest';
-import { fixturesOn, jointsNearFixtures, type SurfaceFixture } from './engine';
+import { fixturesOn, type SurfaceFixture } from './engine';
+import { jointsNearFixtures } from './joints';
 import { boxFor, wFor } from './scene';
 
 type Rec = Parameters<typeof fixturesOn>[0];
