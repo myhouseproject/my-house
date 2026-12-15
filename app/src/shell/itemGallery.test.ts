@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBuiltinRegistry } from '../sdk/catalog';
-import { ITEM_GROUPS, groupOf } from './NewItemGallery';
+import { ITEM_GROUPS, groupOf, groupTypes } from './NewItemGallery';
 
 describe('New item gallery categories (#754)', () => {
   it('are exactly the nine agreed categories, in order', () => {
@@ -28,5 +28,13 @@ describe('item inputs and outputs (#753)', () => {
       expect(inputs.length + outputs.length, p.manifest.id).toBeGreaterThan(0);
       for (const port of [...inputs, ...outputs]) expect(port.label.en, `${p.manifest.id}.${port.name}`).toBeTruthy();
     }
+  });
+  // #940: the offered types are fixed by the build – two loads (two registries, as two page loads or two
+  // workspaces get) offer exactly the same list, and no planned type is ever offered
+  it('offers the same item types on every load', () => {
+    const offered = () => groupTypes(createBuiltinRegistry().list()).map(g => [g.id, g.types.map(p => p.manifest.id)]);
+    expect(offered()).toEqual(offered());
+    expect(offered().flatMap(([, ids]) => ids as string[]).length).toBeGreaterThan(20);
+    expect(groupTypes(createBuiltinRegistry().list()).flatMap(g => g.types).some(p => p.manifest.maturity === 'planned')).toBe(false);
   });
 });
