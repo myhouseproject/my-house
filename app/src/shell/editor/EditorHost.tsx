@@ -746,7 +746,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
         anchors={anchors}
         status={{ hint: msg(locale, chrome.status.hint), hintTone: chrome.status.tone, report, impact: impactNode, facts, units: t(`units.${prefsState.display.units}` as 'units.mm') }}
         interacting={interacting} focusMode={focusMode} onExitFocus={() => setFocusMode(false)} readOnly={lockedRO} overlayPane={overlayPane} modeActions={modes.actions}
-        viewActions={vmItem ? <ViewModeSwitch ws={ws} item={vmItem} /> : undefined}
+        viewActions={vmItem ? <ViewModeSwitch ws={ws} item={vmItem} sel={(params.sel as string[] | undefined) ?? []} /> : undefined}
         secondary={secondary ? { title: c.name, onClose: secondary.onClose } : undefined} splitKey={key} hostOnly={hostOnly}
       />
       {modes.dialog}
