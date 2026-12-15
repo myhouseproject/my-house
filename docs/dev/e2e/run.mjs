@@ -291,6 +291,45 @@ const FLOWS = {
     return { ws, threeLoadedAfterSwitch: three.length > 0 };
   },
 
+  // Plan + wall (#826) and Unfolded room (#827): a typed room, its wall elevation beside the plan with next / previous,
+  // and the room folded out; neither loads the 3D engine.
+  async 'wall-views'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'view modes are computer work' };
+    const three = [];
+    page.on('request', r => { if (/three\.module/.test(r.url())) three.push(r.url()); });
+    const ws = await startTemplate(page, base, 'new-house');
+    await page.waitForSelector('[data-testid="fp-roomsize-w"]', { timeout: 20000 });
+    await page.click('[data-testid="fp-roomsize-w"]'); await page.keyboard.type('4');
+    await page.click('[data-testid="fp-roomsize-l"]'); await page.keyboard.type('3');
+    await page.click('[data-testid="fp-roomsize-create"]'); await sleep(1500);
+    const unfoldedOff = await page.$eval('[data-testid="vm-select"] option[value="unfolded"]', o => o.disabled);
+    await page.select('[data-testid="vm-select"]', 'plan-wall');
+    await page.waitForSelector('[data-view-mode="plan-wall"]', { timeout: 10000 }).catch(() => { throw new Error('Plan + wall did not open'); });
+    // pick the room: a click inside it on the plan
+    const box = await (await page.$('[data-view-mode="plan-wall"] .mh-editor canvas, [data-view-mode="plan-wall"] .mh-editor svg')).boundingBox();
+    const hashSel = () => page.evaluate(() => decodeURIComponent(location.hash).split('sel=')[1] ?? '');
+    if (!(await hashSel())) { await page.keyboard.press('Escape'); await page.click('[data-testid="rtab-home"]').catch(() => undefined); }
+    if (!(await hashSel())) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForSelector('[data-testid="vm-wall"]', { timeout: 10000 }).catch(async () => { throw new Error(`no wall elevation for the selected room (sel=${await hashSel()})`); });
+    const first = await page.$eval('[data-testid="vm-wall"]', e => e.textContent);
+    if (!/S1 \(1\//.test(first)) throw new Error(`with no wall clicked the walk should start at the top wall S1, got ${first}`);
+    if (!(await page.$('[data-testid="vm-pane-plan-wall"] svg'))) throw new Error('the wall elevation draws nothing');
+    await page.click('[data-testid="vm-next"]'); await sleep(400);
+    const second = await page.$eval('[data-testid="vm-wall"]', e => e.textContent);
+    if (second === first) throw new Error(`Next did not move to the next wall (${first})`);
+    await page.click('[data-testid="vm-prev"]'); await sleep(400);
+    if (await page.$eval('[data-testid="vm-wall"]', e => e.textContent) !== first) throw new Error('Previous did not go back');
+    if (await page.$eval('[data-testid="vm-select"] option[value="unfolded"]', o => o.disabled)) throw new Error('Unfolded room stays disabled with a room selected');
+    await page.select('[data-testid="vm-select"]', 'unfolded');
+    await page.waitForSelector('[data-testid="vm-pane-unfolded"] svg', { timeout: 10000 }).catch(() => { throw new Error('Unfolded room draws nothing'); });
+    const visible = await page.$$eval('[data-testid="vm-select"]', xs => xs.filter(x => x.offsetParent).length);
+    if (visible !== 1) throw new Error(`Unfolded room shows ${visible} switchers`);
+    await page.select('[data-testid="vm-pane-unfolded"] [data-testid="vm-select"]', 'plan');
+    await page.waitForFunction(() => !document.querySelector('[data-view-mode]'), { timeout: 10000 });
+    if (three.length) throw new Error(`a 2D view mode loaded the 3D engine: ${three[0]}`);
+    return { ws, unfoldedOffWithoutRoom: unfoldedOff, walls: [first, second] };
+  },
+
   // "New house on a plot" is one optional task flow (#750): plot, floor plan, model and schedule, all empty
   async 'plot-house'(page, base) {
     const ws = await startTemplate(page, base, 'plot-house', undefined, { stay: true });

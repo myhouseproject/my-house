@@ -2,13 +2,17 @@
 // edge of the editor area (or use the tab menu "Otwórz obok" – the non-drag alternative) → vertical split with a
 // resizable divider (drag, or arrow keys on the focused separator). Selection (URNs) is shared through the primary's
 // URL, so selecting R07.S2 in the plan highlights it in the cladding editor too. Layout remembered per workspace.
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { ComponentId } from '../../core/model';
 import { useShell } from '../context';
 import { R, type EditorParams } from '../router';
 import { EditorHost } from './EditorHost';
 import { Button } from '../../sdk/ui/kit';
 import { MODES_3D, VIEW_MODE_KEY, hasViewModes, levelOf, modelFor, plansOf, viewModeOf, type ViewMode } from '../viewModes';
+import { faceOfWall, roomsFor, selectedRoom, surfacesFor, wallsFor } from '../wallViews';
+
+// Plan + wall and Unfolded room draw in a lazy chunk (#831: Plan loads neither it nor the 3D engine)
+const WallViewsPane = lazy(() => import('./WallViewsPane'));
 
 export const TAB_MIME = 'application/x-myhouse-tab';
 
@@ -65,6 +69,24 @@ export function SplitHost({ ws, id, params }: { ws: string; id: ComponentId; par
   const vmOn = !isPhone && !!st && hasViewModes(st, registry, id);
   const mode: ViewMode = vmOn ? viewModeOf(st!.components[id]?.component.settings) : 'plan';
   const setMode = (m: ViewMode) => runtime.dispatch({ type: 'core.updateSettings', target: `${ws}/${id}`, payload: { settings: { [VIEW_MODE_KEY]: m === 'plan' ? null : m } } } as never);
+  if (vmOn && (mode === 'plan-wall' || mode === 'unfolded')) {
+    const sel = (params.sel as string[] | undefined) ?? [];
+    const outs = snap.outputs ?? {}, surfaces = surfacesFor(st!, outs, id);
+    const room = selectedRoom(roomsFor(st!, outs, id), sel, surfaces ? faceOfWall(wallsFor(st!, outs, id), surfaces, sel) : undefined);
+    const full = mode === 'unfolded' && !!room;                      // the unfolding replaces the plan
+    const gone = mode === 'unfolded' && !room;                       // #824: no room → the plan, with a hint
+    const onSelect = (urns: string[]) => navigate(R.component(ws, id, { ...params, sel: urns }), { replace: true });
+    return (
+      <div className="sh-edsplit is-split" ref={box} data-view-mode={mode}>
+        <div className="sh-edsplit__pane" data-split-pane={`${ws}/${id}`} hidden={full} style={{ flexBasis: '55%' }}><EditorHost ws={ws} id={id} params={params} /></div>
+        {!full && <div className="sh-edsplit__divider" aria-hidden="true" />}
+        <div className="sh-edsplit__pane" style={{ flexBasis: full ? '100%' : '45%' }}>
+          {gone ? <div className="sh-vmode-none" data-testid="vm-room-gone"><p>{tr('vm.roomGone')}</p></div>
+            : <Suspense fallback={null}><WallViewsPane ws={ws} item={id} mode={mode} sel={sel} onSelect={onSelect} /></Suspense>}
+        </div>
+      </div>
+    );
+  }
   if (vmOn && MODES_3D.has(mode)) {
     const model = modelFor(st!, id);
     const level = levelOf(st!, id);
