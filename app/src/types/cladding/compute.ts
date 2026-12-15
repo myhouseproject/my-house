@@ -121,13 +121,15 @@ export function optionMeasures(view: { id: string; name: string; parts: Parts },
   if (!opt) return {};
   const l = optionLayoutCached(part, inputs, () => evalContext(part, options, inputs), opt);
   const cost = l.quantities.reduce((a, q) => a + (q.cost ?? 0), 0), area = l.surfaces.reduce((a, s) => a + (s.design && s.layout ? s.layout.area_mm2 : 0), 0) / 1e6;
-  return { 'tiles.pieces': l.totals.pieces, 'tiles.cuts': l.totals.cuts, 'tiles.small': l.totals.small, 'tiles.boxes': l.totals.boxes, 'tiles.waste_pct': l.totals.wastePct, 'tiles.area_m2': l.totals.area_m2,
+  return { 'tiles.pieces': l.totals.pieces, 'tiles.laid': l.totals.laid ?? l.totals.pieces, 'tiles.cuts': l.totals.cuts, 'tiles.small': l.totals.small, 'tiles.boxes': l.totals.boxes, 'tiles.waste_pct': l.totals.wastePct, 'tiles.area_m2': l.totals.area_m2,
     'finishes.area_m2': Math.round(area * 100) / 100, 'finishes.cost_pln': Math.round(cost * 100) / 100, 'finishes.unfinished': l.totals.unassigned };
 }
 /** One line per variant (English): what the variant costs in material and how good its layout is. */
 export const optionSummary = (_v: unknown, m: Record<string, number>) => {
   const parts = [`${m['finishes.area_m2'] ?? 0} m² of finishes${m['finishes.cost_pln'] ? `, ${m['finishes.cost_pln']} PLN` : ''}`];
-  if (m['tiles.pieces']) parts.push(`tiles ${m['tiles.pieces']} pcs, ${m['tiles.cuts'] ?? 0} cut (${m['tiles.small'] ?? 0} below the minimum), waste ${m['tiles.waste_pct'] ?? 0}%`);
+  // #949: tiles laid (full + cut) first, the tiles to buy apart when offcuts are reused – as the status bar says it
+  const laid = m['tiles.laid'] ?? m['tiles.pieces'], buy = m['tiles.pieces'];
+  if (laid) parts.push(`tiles ${laid} pcs${buy !== undefined && buy !== laid ? ` (${buy} to buy)` : ''}, ${m['tiles.cuts'] ?? 0} cut (${m['tiles.small'] ?? 0} below the minimum), waste ${m['tiles.waste_pct'] ?? 0}%`);
   if (m['finishes.unfinished']) parts.push(`${m['finishes.unfinished']} ${m['finishes.unfinished'] === 1 ? 'surface' : 'surfaces'} without a finish`);
   return parts.join('; ');
 };
@@ -136,8 +138,8 @@ export function variantPayload(layouts: OptionLayout[], componentId: string): Va
   return {
     options: layouts.map(l => ({
       id: l.option.id, label: l.option.name, ownerComponent: componentId,
-      summary: `${l.totals.pieces} tiles, ${l.totals.cuts} cut (${l.totals.small} below the minimum), ${l.totals.boxes} packs, ${l.totals.area_m2} m², waste ${l.totals.wastePct}%`,
-      measures: { 'tiles.pieces': l.totals.pieces, 'tiles.cuts': l.totals.cuts, 'tiles.small': l.totals.small, 'tiles.boxes': l.totals.boxes, 'tiles.waste_pct': l.totals.wastePct, 'tiles.area_m2': l.totals.area_m2 },
+      summary: `${l.totals.laid ?? l.totals.pieces} tiles, ${l.totals.cuts} cut${l.totals.reused ? `, ${l.totals.reused} from offcuts, ${l.totals.pieces} to buy` : ''} (${l.totals.small} below the minimum), ${l.totals.boxes} packs, ${l.totals.area_m2} m², waste ${l.totals.wastePct}%`,
+      measures: { 'tiles.pieces': l.totals.pieces, 'tiles.laid': l.totals.laid ?? l.totals.pieces, 'tiles.cuts': l.totals.cuts, 'tiles.small': l.totals.small, 'tiles.boxes': l.totals.boxes, 'tiles.waste_pct': l.totals.wastePct, 'tiles.area_m2': l.totals.area_m2 },
     })),
   };
 }
