@@ -166,7 +166,11 @@ export function NewItemGallery({ types, onPick, extra, roomCards }: {
         {!g.types.length && !(g.id === 'interior' && rooms.length) && <p className="ds-hint" data-testid={`ni-empty-${g.id}`}>{t('ni.coming')}</p>}
       </>))}
       {!groups.some(g => g.types.length) && !rooms.length && <p className="ds-hint">{view === 'fav' && !fav.length ? t('ni.noFav') : t('create.noTypes')}</p>}
-      {extra && !qq && view === 'all' && section('sets', t('ni.sets'), t('ni.setsLead'), extra)}
+      {/* #940: the sets are templates, not a tenth category – they sit under their own heading after the nine */}
+      {extra && !qq && view === 'all' && <>
+        <div className="sh-ni-allhead" data-testid="ni-templates-head"><h3 className="ds-h3">{t('ni.templates')}</h3></div>
+        {section('sets', t('ni.sets'), t('ni.setsLead'), extra)}
+      </>}
     </div>
   );
 }

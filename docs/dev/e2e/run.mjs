@@ -311,6 +311,32 @@ const FLOWS = {
     return { ws };
   },
 
+  // #940: within one build the New item gallery offers the same item types on every load and in every workspace;
+  // "Ready-made sets" sits under its own Templates heading after the nine categories.
+  async 'gallery-stable'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'creating items is computer work' };
+    const typesIn = async ws => {
+      await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('[data-testid^="type-myhouse."]', { timeout: 15000 });
+      await sleep(500);
+      return page.$$eval('[data-testid^="type-myhouse."]', xs => xs.map(x => x.getAttribute('data-testid')).sort());
+    };
+    const a = await startTemplate(page, base, 'blank-plot', undefined, { stay: true });
+    const first = await typesIn(a);
+    await page.reload({ waitUntil: 'domcontentloaded' }); await sleep(500);
+    const reloaded = await typesIn(a);   // #/create opens the New item sheet over the workspace page
+    await page.keyboard.press('Escape'); await sleep(300);
+    const b = await startTemplate(page, base, 'new-house', undefined, { stay: true });
+    const other = await typesIn(b);
+    const again = await typesIn(a);
+    for (const [name, list] of [['after a reload', reloaded], ['in another workspace', other], ['on a second visit', again]])
+      if (list.join() !== first.join()) throw new Error(`the gallery offers different types ${name}: ${first.filter(x => !list.includes(x)).join(', ') || '-'} missing, ${list.filter(x => !first.includes(x)).join(', ') || '-'} added`);
+    const order = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="ni-group-"], [data-testid="ni-templates-head"]')].map(x => x.getAttribute('data-testid')));
+    const head = order.indexOf('ni-templates-head'), sets = order.indexOf('ni-group-sets');
+    if (sets >= 0 && (head < 0 || head !== sets - 1 || order.slice(0, head).length !== 9)) throw new Error(`Ready-made sets is not under its own heading after the nine categories: ${order.join(', ')}`);
+    return { types: first.length, sets: sets >= 0 };
+  },
+
   // Plan + wall (#826) and Unfolded room (#827): a typed room, its wall elevation beside the plan with next / previous,
   // and the room folded out; neither loads the 3D engine.
   async 'wall-views'(page, base, vp) {
