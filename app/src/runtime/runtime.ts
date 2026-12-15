@@ -95,7 +95,7 @@ export interface RuntimeSnapshotEx extends RuntimeSnapshot {
 }
 
 export interface ShadowResult { component: ComponentId; items: ImpactReport['items']; problemsAdded: ImpactReport['problemsAdded']; text: string }
-export interface LastImpact { changeset: Changeset; report: ImpactReport; summary: ImpactSummary; pinnedDependents: ComponentId[]; lockedChanged: ComponentId[]; costDelta: number }
+export interface LastImpact { changeset: Changeset; report: ImpactReport; summary: ImpactSummary; pinnedDependents: ComponentId[]; lockedChanged: ComponentId[]; costDelta: number; /** #901: other items this change left without the element they use (e.g. a deleted room) */ orphaned?: ComponentId[] }
 
 /** Past version opened read-only (?at=, E08-F02-S02). */
 export interface PastView { version: string; at?: string; message?: string; state: ProjectState; result: EngineResult }
@@ -1251,7 +1251,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       // cost delta: measures in PLN / zł, before → after this changeset – of items it did not edit itself (typing a
       // price into the cost estimate is the change you meant, not a consequence)
       const costDelta = measures.filter(m => /PLN|zł/i.test(m.unit) && !touched.has(m.component)).reduce((s, m) => s + ((m.after ?? 0) - (m.before ?? 0)), 0);
-      return { changeset: a.changeset, report, summary: summarizeImpact(report, o.state, measures), pinnedDependents, lockedChanged, costDelta };
+      const orphaned = [...new Set(report.problemsAdded.filter(p => p.id.includes(':filter-empty:') && !touched.has(p.component)).map(p => p.component))];
+      return { changeset: a.changeset, report, summary: summarizeImpact(report, o.state, measures), pinnedDependents, lockedChanged, costDelta, orphaned };
     },
     // ZIP of one workspace: export/import bodies are a lazy chunk (transfer.ts), off the boot chunk
     exportWorkspaceZip: async () => (await import('./transfer')).workspaceZip(need().state, { store, branch, blobs, registry }),
