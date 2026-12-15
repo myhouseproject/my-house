@@ -296,7 +296,7 @@ describe('driving dimensions', () => {
     const t = new SelectTool(f.ctx);
     drive(t, [['down', [2500, 3000], { hit: 'dim:W:1' }], ['up', [2500, 3000], { hit: 'dim:W:1' }]]);
     expect(t.saveDriving()).toBe(true);
-    expect(f.sent[0]).toEqual({ type: 'floorplan.addDimension', payload: { a: { wall: 'W', side: 1, face: 'core' }, b: { wall: 'P1', side: -1, face: 'core' }, axis: 'x', target: 4790, drives: 'walls/P1/line' } });
+    expect(f.sent[0]).toEqual({ type: 'floorplan.addDimension', payload: { a: { wall: 'W', side: 1, face: 'finish' }, b: { wall: 'P1', side: -1, face: 'finish' }, axis: 'x', target: 4790, drives: 'walls/P1/line' } });
     const dims = [{ id: 'WYM1', a: { wall: 'W', side: 1 as const, face: 'core' as const }, b: { wall: 'P1', side: -1 as const, face: 'core' as const }, axis: 'x' as const, target: { value: 4790, status: 'measured' }, drives: 'walls/P1/line' }];
     const g = fakeCtx(); g.ctx.dimensions = () => dims;
     const t2 = new SelectTool(g.ctx);
@@ -346,5 +346,16 @@ describe('underlay from ScaledUnderlay 1.2 (S6c review)', () => {
     const items = underlayItems(underlayPages({ underlay: [{ connectorId: 'c', payload: { ...page, pages: [{ ...page, image: 'blobs/a/plan-p1.png' }] } }] } as never));
     expect(items).toEqual([expect.objectContaining({ src: 'blobs/a/plan-p1.png', width: 595, height: 842, crop: [10, 20, 300, 400] })]);
     expect(underlayPages({ underlay: [{ connectorId: 'c', payload: { ...page, pages: [page] } }] } as never)).toEqual([]);
+  });
+});
+
+describe('#905: a selected wall dimensions the room size (finish faces)', () => {
+  it('two walls with 15 mm plaster 2530 mm apart core to core read 2500, the room size', () => {
+    const w = (id: string, y: number) => ({ id, group: id, kind: 'partition', a: [0, y], b: [3000, y], thickness: { v: 200 },
+      faces: { 'core:1': { v: 100 }, 'core:-1': { v: -100 }, 'finish:1': { v: 115 }, 'finish:-1': { v: -115 } } });
+    const s = { walls: [w('W1', 0), w('W2', 2730)] } as unknown as PlanSolution;
+    const [nb] = neighbours(s, wallOf(s, 'W1')!);
+    expect(nb).toMatchObject({ side: 1, distance: 2500, face: 'finish' });
+    expect(neighbours(s, wallOf(s, 'W1')!, 'core')[0].distance).toBe(2530);
   });
 });
