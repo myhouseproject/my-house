@@ -276,8 +276,29 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
 
   // ---- stable callbacks: everything the editor and the frame call goes through `live` (latest render's values), so
   // their identities never change and editors' effects / memos are not re-run by the host's re-renders ----
-  const live = useRef({ readOnly, ws, id, key, locale, t, isPhone, secondary, setError: (_: string | null) => undefined as void, setAlert: (_: { text: string; seq: number } | null) => undefined as void });
-  live.current = { ...live.current, readOnly, ws, id, key, locale, t, isPhone, secondary, setError, setAlert };
+  // #845: a blocked edit says why, once per attempt (a held key or a drag repeats within the second): View mode names
+  // the way out and offers Edit; a past version or the phone viewer says it cannot be changed
+  const lastBlocked = useRef(0);
+  const blocked = () => {
+    const now = Date.now();
+    if (now - lastBlocked.current < 1000) return;
+    lastBlocked.current = now;
+    if (viewMode) notify({ kind: 'transient', text: t('edm.viewReason'), ...(modes.enter ? { action: { label: t('edm.edit'), run: modes.enter } } : {}) });
+    else notify({ kind: 'transient', text: t(pastView ? 'past.readOnly' : 'ph.viewer.readOnly') });
+  };
+  const live = useRef({ readOnly, ws, id, key, locale, t, isPhone, secondary, blocked, setError: (_: string | null) => undefined as void, setAlert: (_: { text: string; seq: number } | null) => undefined as void });
+  live.current = { ...live.current, readOnly, ws, id, key, locale, t, isPhone, secondary, blocked, setError, setAlert };
+  // #845: typing into a read-only field of this item (Properties in View mode) says why, like any other blocked edit
+  useEffect(() => {
+    if (!readOnly || secondary) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLInputElement | HTMLTextAreaElement | null;
+      if (!el || !('readOnly' in el) || !el.readOnly || !el.closest('.sh-editor')) return;
+      if (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete') live.current.blocked();
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [readOnly, secondary]);
   const scope = () => ({ page: 'component', ws: live.current.ws, id: live.current.id });
   const stable = useMemo(() => {
     const guard = (fn: () => void) => { try { fn(); live.current.setError(null); } catch (e) { live.current.setError((e as Error).message); } };
@@ -318,6 +339,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     registerLifecycle: (l: EditorLifecycle) => lifecycles.register(key, l),
     highlight,
     readOnly,
+    blocked: () => live.current.blocked(),
     focusMode,
     prefs: prefsState.display,
     beginInteraction: () => { setInteracting(true); rx.beginInteraction?.(id); },
@@ -373,14 +395,14 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
 
   handlers.current = {
     dispatch: (type: string, payload: Json, opts) => {
-      if (readOnly) { stable.routeNotify(t(viewMode ? 'edm.viewReason' : pastView ? 'past.readOnly' : 'ph.viewer.readOnly'), 'warning'); return; }
+      if (readOnly) { blocked(); return; }
       guard(() => drawn(() => runtime.dispatch({ type, target: `${ws}/${c.id}`, payload, label: opts?.label, claim: opts?.claim })));
     },
     select: (urns: Urn[]) => setParams({ sel: urns.length ? urns : undefined }),
     blobUrl: path => runtime.blobUrl(path),
     // E07-F01-S03: routed edit to the owning (upstream) component – same bus, same undo stack
     dispatchTo: (component: string, type: string, payload: Json, opts) => {
-      if (readOnly) { stable.routeNotify(t(viewMode ? 'edm.viewReason' : pastView ? 'past.readOnly' : 'ph.viewer.readOnly'), 'warning'); return; }
+      if (readOnly) { blocked(); return; }
       const st = runtime.getSnapshot().current;
       if (!st) throw new Error('dispatchTo: no workspace is open');
       const r = checkRoute(st, c.id, component);

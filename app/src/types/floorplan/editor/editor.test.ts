@@ -136,6 +136,23 @@ describe('select / move tool', () => {
     drive(t, [['down', [5200, 1000], { hit: null }], ['move', [4800, 1100]], ['up', [4800, 1100]]]);
     expect(f.sel()).toEqual(['P1', 'R01', 'R02']);
   });
+  it('read-only (#845): dragging a wall, an opening or a room and clicking a dimension each say why once, nothing is sent', () => {
+    const f = fakeCtx(); let told = 0;
+    f.ctx.readOnly = () => true; f.ctx.blocked = () => { told++; };
+    const t = new SelectTool(f.ctx);
+    drive(t, [['down', [5000, 3000], { hit: 'P1' }], ['move', [5100, 3000], { hit: 'P1' }], ['move', [5200, 3000]], ['up', [5200, 3000]]]);
+    expect(told).toBe(1);
+    drive(t, [['down', [5000, 2900], { hit: 'D1' }], ['move', [5000, 3021]], ['up', [5000, 3021]]]);
+    drive(t, [['down', [2000, 3000], { hit: 'R01' }], ['move', [2300, 3000]], ['up', [2300, 3000]]]);
+    expect(told).toBe(3);
+    drive(t, [['down', [2000, 3000], { hit: 'R01' }], ['up', [2000, 3000], { hit: 'R01' }]]);   // a plain click selects, silently
+    expect(told).toBe(3);
+    expect(f.sel()).toEqual(['R01']);
+    drive(t, [['down', [2500, 3000], { hit: 'dim:W:1' }], ['up', [2500, 3000], { hit: 'dim:W:1' }]]);
+    expect(told).toBe(4);
+    expect(t.dim).toBeNull();
+    expect(f.sent).toEqual([]);
+  });
   it('clicking a dimension and typing moves the lower-priority end (partition before structural)', () => {
     const f = fakeCtx(); f.setSel(['W']);
     const t = new SelectTool(f.ctx);
