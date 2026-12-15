@@ -35,3 +35,13 @@ describe('tiler sheet fixtures', () => {
     expect(surfaceDrawing(wall, { asPlan: true }).yUp).toBe(true);
   });
 });
+
+describe('#904: the quantity line on a tiler sheet adds up', () => {
+  it('names the offcut reuse, so pieces = full + cut − from offcuts; cuts below minimum are part of the cut ones', async () => {
+    const { quantityLine } = await import('./render');
+    // Muse's wall S2 and floor F: 19 pcs (12 full, 8 cut) and 17 pcs (12 full, 8 cut)
+    expect(quantityLine({ area_m2: 3.5, pieces: 19, fullPieces: 12, cutPieces: 8, smallCuts: 0 }, 'en')).toBe('Quantity: 3.50 m² · 19 pcs (12 full + 8 cut − 1 from offcuts)');
+    expect(quantityLine({ area_m2: 5.5, pieces: 17, fullPieces: 12, cutPieces: 8, smallCuts: 2, boxes: 3 }, 'en')).toBe('Quantity: 5.50 m² · 17 pcs (12 full + 8 cut − 3 from offcuts; of the cut ones 2 below min.) · 3 boxes');
+    expect(quantityLine({ area_m2: 5, pieces: 28, fullPieces: 28, cutPieces: 0, smallCuts: 0 }, 'pl')).toBe('Ilość: 5.00 m² · 28 szt. (28 całych + 0 docinanych)');
+  });
+});
