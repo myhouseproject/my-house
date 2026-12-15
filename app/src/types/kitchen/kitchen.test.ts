@@ -68,3 +68,18 @@ describe('kitchen style', () => {
     expect(kitchenPrice(k).total).toBe(Math.round(DEFAULT_RATES.base * 1.4));
   });
 });
+
+describe('#863: the order list and the kitchen estimate agree', () => {
+  it('every priced line is on the Quantities with its price, the plinth too; a wall-row gap costs nothing in either', () => {
+    const out = computeAll(plugin, lc(kitchenPart()) as never, fixtureInputs()) as { quantities: { lines: { id: string; qty: number; unitPrice?: { amount: number } }[] } };
+    const lines = out.quantities.lines;
+    expect(lines.every(l => l.unitPrice !== undefined)).toBe(true);
+    const plinth = lines.find(l => l.id === 'kit.plinth')!;
+    expect(plinth.unitPrice!.amount).toBe(DEFAULT_RATES.plinth);
+    expect(lines.some(l => l.id.startsWith('kit.filler'))).toBe(false);   // G0 is a gap in the wall row
+    const sum = lines.reduce((t, l) => t + l.qty * l.unitPrice!.amount, 0);
+    const est = kitchenPrice(analyze(kitchenPart(), fixtureInputs()));
+    expect(est.byType.some(x => x.key === 'filler')).toBe(false);
+    expect(Math.abs(est.total - sum)).toBeLessThanOrEqual(lines.length);   // rounding to whole złoty per line only
+  });
+});
