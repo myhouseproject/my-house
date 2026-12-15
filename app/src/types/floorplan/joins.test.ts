@@ -78,3 +78,36 @@ describe('typed edits keep joins', () => {
     expect(wall(c0, 'Z2').a[0]).toBe(10000);                            // input parts untouched (pure command)
   });
 });
+
+describe('#861 #906: separators follow moved walls; Move stretches the neighbours', () => {
+  const t = EXT.thickness;
+  const split = () => { const c = box(); return run(c, 'floorplan.addSeparator', { a: [4000, 0], b: [4000, 8000] }); };
+  const areas = (c: LoadedComponent) => sol(c).rooms.map(r => r.area_m2.v).sort((x, y) => x - y);
+  const inner = (w: number, h: number) => ((w - t) * (h - t)) / 1e6;
+  it('typed position of the bottom wall (Z3 8000 → 9000): the separator extends and both rooms keep their area', () => {
+    const c0 = split();
+    expect(sol(c0).rooms).toHaveLength(2);
+    const c = run(c0, 'floorplan.setWallLine', { wall: 'Z3', value: 9000 });
+    expect(sol(c).rooms).toHaveLength(2);
+    expect(areas(c).every(a => a > 10)).toBe(true);
+    expect(areas(c).reduce((s, a) => s + a, 0)).toBeCloseTo(inner(10000, 9000), 1);
+    expect(sol(c).problems.map(p => p.code)).not.toContain('rooms-merged');
+  });
+  it('shortening works too (Z3 8000 → 6500)', () => {
+    const c = run(split(), 'floorplan.setWallLine', { wall: 'Z3', value: 6500 });
+    expect(sol(c).rooms).toHaveLength(2);
+    expect(areas(c).reduce((s, a) => s + a, 0)).toBeCloseTo(inner(10000, 6500), 1);
+  });
+  it('Move with a typed distance: the side walls stretch, the room stays closed and its area updates', () => {
+    const c0 = box();
+    const c = run(c0, 'floorplan.transform', { ids: ['Z3'], op: 'move', dx: 0, dy: 1000 });
+    expect(sol(c).rooms).toHaveLength(1);
+    expect(closedArea(c)).toBeCloseTo(inner(10000, 9000), 2);
+    expect(wall(c, 'Z2').length.v).toBeCloseTo(wall(c0, 'Z2').length.v + 1000, 1);
+  });
+  it('Move of a wall with a separator on it: the separator follows; moved together it is moved as is', () => {
+    const c = run(split(), 'floorplan.transform', { ids: ['Z3'], op: 'move', dx: 0, dy: 1000 });
+    expect(sol(c).rooms).toHaveLength(2);
+    expect(areas(c).reduce((s, a) => s + a, 0)).toBeCloseTo(inner(10000, 9000), 1);
+  });
+});

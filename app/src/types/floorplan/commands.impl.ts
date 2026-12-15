@@ -151,6 +151,7 @@ function applyTransform(e: Edit, p: C['floorplan.transform']): Parts {
     for (const x of ok) w[x.k] = { attach: x.ref };
   };
   if (p.op === 'move') {
+    const before = walls.length ? framesOf(e.parts, ctx.component.settings) : undefined;
     for (const w of walls) {
       const f = fr.get(w.id);
       if (w.axis && w.line && f) {
@@ -170,6 +171,9 @@ function applyTransform(e: Edit, p: C['floorplan.transform']): Parts {
     e.touch('openings');
     for (const r of rooms) r.seed = T(r.seed);
     for (const s of seps) { s.a = T(s.a); s.b = T(s.b); }
+    // #906: the walls joined to moved walls stretch to them (and separators ending on them follow), so a room
+    // stays closed; walls and separators moved together are left as moved
+    if (before) followMoved(e, before, new Set(walls.map(w => w.id)), new Set(), new Set(seps.map(x => x.id)));
   } else if (p.op === 'copy' || p.op === 'array') {
     const n = p.op === 'copy' ? (p.count ?? 1) : (p.count ?? 2);
     const maxNo = () => Math.max(0, ...e.pp.rooms.rooms.map(r => r.number));
