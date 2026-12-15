@@ -443,7 +443,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       // #843: a save in flight finishes first. Reading the head before its commit lands opened the workspace on the
       // old version with the saved edits replayed as a draft: the next save then saw its own commit as "changed
       // elsewhere" and refused, although the data was saved (shown after a reload).
-      await saving;
+      for (let chain = saving; ; chain = saving) { await chain; if (chain === saving) break; }   // until no save is queued
       const head = await store.head(branch);
       const files = await readWorkspaceFiles(head, id);
       const base = upgradeState(deserializeState(id, files));
