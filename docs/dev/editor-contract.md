@@ -183,7 +183,7 @@ renders its own `role="toolbar"` or `<aside>`.
 
 Everything `types/<name>/index.ts` imports **statically** is in the boot chunk: the registry builds every built-in
 type before the first workspace paints, and compute and checks run synchronously at boot. Budgets
-(`docs/dev/perf/bundle-size.mjs`, CI job `bench`): boot ≤ **310 KB gz**, and no single `types/<name>` folder may put
+(`docs/dev/perf/bundle-size.mjs`, CI job `bench`): boot ≤ **320 KB gz** (310 until 2026-12-14; a 5–10 KB trim pass is backlog item #839), and no single `types/<name>` folder may put
 more than **28 KB gz** into boot (`TYPE_BOOT_BUDGET_KB` in `docs/dev/perf/boot-cost.mjs`). Ranked table of what each
 type and module costs: `node docs/dev/perf/boot-cost.mjs app/dist` (`--files` per file). `sdk/bootgraph.test.ts` fails
 without a build when a type statically reaches fixtures or React files, an editor-only module (list in the test,
