@@ -344,6 +344,7 @@ export const LEGACY = {
   'imp.keep': ['Zostaw zmianę', 'Keep the change'],
   'imp.undo': ['Cofnij zmianę', 'Undo the change'],
   'imp.locked': ['Zmienią się zatwierdzone składniki: {list}', 'Approved components would change: {list}'],
+  'imp.orphaned': ['Te elementy tracą to, czego używają (np. swoje pomieszczenie): {list}. Cofnij zmianę, aby je zachować.', 'These items lose what they use (such as their room): {list}. Undo the change to keep it.'],
   'imp.pinned': ['Przypięte składniki zostaną za źródłem: {list}', 'Pinned dependents fall behind: {list}'],
   'imp.modalTitle': ['Ta zmiana ma ważne skutki', 'This change has important consequences'],
   'imp.none': ['Bez wpływu na inne składniki.', 'No effect on other components.'],

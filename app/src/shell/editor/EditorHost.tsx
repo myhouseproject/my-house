@@ -210,7 +210,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
         if (!live || !li || li.changeset.id !== topId) return;
         setImpact(li);
         const threshold = Number(snap.current?.workspace.settings.impactThresholdPLN ?? IMPACT_THRESHOLD_DEFAULT);
-        if (li.pinnedDependents.length || li.lockedChanged.length || Math.abs(li.costDelta) > threshold) raiseImpactDecision.current(li);
+        if (li.orphaned?.length || li.pinnedDependents.length || li.lockedChanged.length || Math.abs(li.costDelta) > threshold) raiseImpactDecision.current(li);
       }).catch(() => undefined);
     }, 250);
     return () => { live = false; clearTimeout(h); };
@@ -600,15 +600,17 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   // E06-F03-S02: a change that touched pinned / locked parts or a large cost → a decision (Notifications + part banner)
   raiseImpactDecision.current = (li: LastImpact) => {
     const names = (xs: string[]) => xs.map(x => snap.current?.components[x]?.component.name ?? x).join(', ');
+    const orphaned = li.orphaned ?? [];
     const body = [
+      orphaned.length ? t('imp.orphaned', { list: names(orphaned) }) : '',
       li.pinnedDependents.length ? t('imp.pinned', { list: names(li.pinnedDependents) }) : '',
       li.lockedChanged.length ? t('imp.locked', { list: names(li.lockedChanged) }) : '',
       Math.abs(li.costDelta) > 0 ? t('imp.cost', { d: li.costDelta.toFixed(0) }) : '',
     ].filter(Boolean).join(' ');
     notify({ kind: 'decision', id: `impact-${li.changeset.id}`, part: c.id, title: t('imp.modalTitle'), body, actions: [
-      { label: t('imp.undo'), run: () => stable.step('undo', li.changeset.id) },
+      { label: t('imp.undo'), run: () => stable.step('undo', li.changeset.id), ...(orphaned.length ? { primary: true } : {}) },
       { label: t('imp.showWhat'), run: () => setShowWhat(true) },
-      { label: t('imp.keep'), run: () => undefined, primary: true },
+      { label: t('imp.keep'), run: () => undefined, ...(orphaned.length ? {} : { primary: true }) },
     ] });
   };
   const impactNode = impact && !readOnly ? (() => {
