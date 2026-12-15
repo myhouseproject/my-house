@@ -759,7 +759,12 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
           onCancel={() => setDialog(null)} onSave={v => { if (v && v !== c.name) guard(() => runtime.renameComponent(c.id, v)); setDialog(null); }} />}
       </Dialog>
       <Dialog open={dialog === 'deps'} onClose={() => setDialog(null)} width={720} title={t('ed2.cmd.deps')} closeLabel={t('c.close')}>
-        {dialog === 'deps' && (readOnly ? <p className="ds-hint">{t('past.ioReadOnly')}</p> : <IOPanel id={c.id} onHighlight={setHighlight} />)}
+        {/* #930: only a past version hides the list; View mode and other read-only states list the connections read-only */}
+        {dialog === 'deps' && (pastView ? <p className="ds-hint">{t('past.ioReadOnly')}</p> : <>
+          {readOnly && <p className="ds-hint" data-testid="deps-ro">{t(viewMode ? 'edm.viewReason' : 'ed2.lockedReason')}{' '}
+            {viewMode && modes.enter && <Button size="sm" icon={I.edit} data-testid="deps-edit" onClick={modes.enter}>{t('edm.edit')}</Button>}</p>}
+          <IOPanel id={c.id} onHighlight={setHighlight} readOnly={readOnly} />
+        </>)}
       </Dialog>
       <Dialog open={dialog === 'text'} onClose={() => setDialog(null)} width={960} title={t('ed2.cmd.text')} closeLabel={t('c.close')}>
         {dialog === 'text' && plugin && <Suspense fallback={<Skeleton rows={4} />}><YamlPanel lc={lc} plugin={plugin} readOnly={readOnly} /></Suspense>}

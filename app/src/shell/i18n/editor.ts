@@ -16,6 +16,7 @@ export const EDITOR = {
   'ed2.nothingToRedo': 'Nothing to redo in this item.',
   'ed2.notNow': 'Not available for the current selection or tool.',
   'ed2.readOnlyReason': 'You are viewing a past version. Go back to the current version to edit.',
+  'ed2.lockedReason': 'This item is read-only here, so its connections cannot be changed.',
   // View / Edit mode (owner request 2026-12-12, like the Power BI service)
   'edm.edit': 'Edit',
   'edm.editTitle': 'Edit this item. In View you can look, zoom, select and inspect; changes need Edit.',
