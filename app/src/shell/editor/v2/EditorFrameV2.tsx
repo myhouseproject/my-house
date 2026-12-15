@@ -56,6 +56,8 @@ export interface EditorFrameV2Props {
   readOnly: boolean;
   /** View / Edit mode buttons at the end of the ribbon's tab row (../useEditMode). */
   modeActions?: ReactNode;
+  /** View-mode switcher (#824), shown after the ribbon tabs. */
+  viewActions?: ReactNode;
   /** Below 1024 px the pane overlays the canvas. */
   overlayPane: boolean;
   /** Secondary frame of a split: no pane switcher; a slim header with Close. */
@@ -173,7 +175,7 @@ export function EditorFrameV2(p: EditorFrameV2Props) {
           p.onCanvasKeyDown?.(e);
           if (e.defaultPrevented) focusCanvas();
         }}>
-        <RibbonV2 tabs={chrome.tabs} activeTab={p.activeTab} onTab={p.onTab} trailing={chrome.trailing} locale={locale} actions={p.modeActions}
+        <RibbonV2 tabs={chrome.tabs} activeTab={p.activeTab} onTab={p.onTab} trailing={chrome.trailing} locale={locale} actions={p.modeActions} views={p.viewActions}
           undo={p.undo} redo={p.redo}
           labels={{ ribbon: t('ed2.ribbon'), tabs: t('ed2.ribbonTabs'), undo: t('ed2.undo'), redo: t('ed2.redo'), undoRedo: t('ed2.undoRedo'), collapse: t('ed2.ribbonCollapse'), expand: t('ed2.ribbonExpand') }} />
         </div>

@@ -7,6 +7,8 @@ import type { ComponentId } from '../../core/model';
 import { useShell } from '../context';
 import { R, type EditorParams } from '../router';
 import { EditorHost } from './EditorHost';
+import { Button } from '../../sdk/ui/kit';
+import { MODES_3D, VIEW_MODE_KEY, hasViewModes, levelOf, modelFor, plansOf, viewModeOf, type ViewMode } from '../viewModes';
 
 export const TAB_MIME = 'application/x-myhouse-tab';
 
@@ -21,7 +23,7 @@ export function saveSplit(ws: string, v: { left: string; right: string; ratio: n
 export const clampRatio = (r: number) => Math.max(0.2, Math.min(0.8, r));
 
 export function SplitHost({ ws, id, params }: { ws: string; id: ComponentId; params: EditorParams }) {
-  const { navigate, isPhone, snap, locale } = useShell();
+  const { navigate, isPhone, snap, locale, registry, runtime, t: tr } = useShell();
   const [ratio, setRatio] = useState(() => loadSplit(ws)?.ratio ?? 0.5);
   const [dragOn, setDragOn] = useState(false);
   const [over, setOver] = useState(false);
@@ -58,6 +60,32 @@ export function SplitHost({ ws, id, params }: { ws: string; id: ComponentId; par
   };
   const t = (pl: string, en: string) => (locale === 'pl' ? pl : en);
 
+  // ---- view modes (#823): Building, Installations and Interior design items ----
+  const st = snap.current;
+  const vmOn = !isPhone && !!st && hasViewModes(st, registry, id);
+  const mode: ViewMode = vmOn ? viewModeOf(st!.components[id]?.component.settings) : 'plan';
+  const setMode = (m: ViewMode) => runtime.dispatch({ type: 'core.updateSettings', target: `${ws}/${id}`, payload: { settings: { [VIEW_MODE_KEY]: m === 'plan' ? null : m } } } as never);
+  if (vmOn && MODES_3D.has(mode)) {
+    const model = modelFor(st!, id);
+    const level = levelOf(st!, id);
+    const buildModel = () => {
+      const plans = plansOf(st!, id);
+      const mid = runtime.createComponent({ type: 'myhouse.model', name: tr('vm.modelName') });
+      for (const p of plans) { const req = { target: { component: mid, port: 'levels' }, source: { component: p, port: 'level' } }; if (runtime.canConnect(req).ok) runtime.connect(req); }
+    };
+    const third = model
+      ? <EditorHost key={`${model}/${mode}`} ws={ws} id={model} params={{}} secondary={{ primaryId: id, primaryParams: params, onClose: () => setMode('plan'), viewMode: mode === 'split' ? 'split' : mode === 'dollhouse' ? 'dollhouse' : '3d', ...(level ? { viewLevel: level } : {}) }} />
+      : <div className="sh-vmode-none" data-testid="vm-no-model"><p>{tr('vm.noModel')}</p>{plansOf(st!, id).length > 0 && <Button variant="primary" data-testid="vm-build-model" onClick={buildModel}>{tr('vm.buildModel')}</Button>}</div>;
+    // The plan stays mounted in the first pane in every mode (hidden in 3D and Dollhouse), so switching modes keeps
+    // its Edit session, its unsaved changes and its view; the same tree shape as the plain layout below.
+    return (
+      <div className={'sh-edsplit' + (mode === 'split' ? ' is-split' : '')} ref={box} data-view-mode={mode}>
+        <div className="sh-edsplit__pane" data-split-pane={`${ws}/${id}`} hidden={mode !== 'split'} style={{ flexBasis: '50%' }}><EditorHost ws={ws} id={id} params={params} /></div>
+        {mode === 'split' && <div className="sh-edsplit__divider" aria-hidden="true" />}
+        <div className="sh-edsplit__pane" style={{ flexBasis: mode === 'split' ? '50%' : '100%' }}>{third}</div>
+      </div>
+    );
+  }
   if (isPhone || !split) {
     return (
       <div className="sh-edsplit" ref={box}>
