@@ -849,7 +849,17 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     if (head !== o.baseCommit) {
       // another workspace (or an import) moved the branch: fine as long as this workspace's files are untouched
       const now = await readWorkspaceFiles(head, o.ws);
-      if (!sameFiles(now, o.baseFiles)) throw new Error(`Workspace ${o.ws} was changed elsewhere since it was opened – reopen it to rebase the draft`);
+      if (!sameFiles(now, o.baseFiles)) {
+        // #925: nothing of this tab to write ("Don't save" put it back to its saved version) – not a failed save: the
+        // tab follows the newer version; changes waiting to be reconciled stay as they are
+        if (!opts.name && !diff(o.base, o.state).length) {
+          const base = upgradeState(deserializeState(o.ws, now));
+          Object.assign(o, { baseCommit: head, baseFiles: now, base, state: base, mid: base, undo: [], redo: [], savedAt: 0 });
+          changed();
+          return { version: head };
+        }
+        throw new Error(`Workspace ${o.ws} was changed elsewhere since it was opened – reopen it to rebase the draft`);
+      }
       o.baseCommit = head;
     }
     const snapState = o.state, snapUndo = o.undo.length;

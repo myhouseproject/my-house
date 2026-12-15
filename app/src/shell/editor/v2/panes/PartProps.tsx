@@ -9,7 +9,8 @@ import { folderPath } from '../../../common';
 import { fmtDateTime } from '../../../format';
 import { R } from '../../../router';
 
-export function PartProps({ lc, owners, readOnly, mode, selected }: { lc: LoadedComponent; owners: string[]; readOnly: boolean; mode: 'basic' | 'pro'; selected: number }) {
+/** `past`: a past version is open (the banner says so); other read-only reasons (View mode, phone, shared copy) don't (#925). */
+export function PartProps({ lc, owners, readOnly, past = readOnly, mode, selected }: { lc: LoadedComponent; owners: string[]; readOnly: boolean; past?: boolean; mode: 'basic' | 'pro'; selected: number }) {
   const { t, snap, locale, typeName, registry, L, navigate } = useShell();
   const c = lc.component;
   const m = registry.get(c.type.id)?.manifest;
@@ -38,7 +39,7 @@ export function PartProps({ lc, owners, readOnly, mode, selected }: { lc: Loaded
           </div>
         );
       })}
-      {readOnly && <div className="ev2-pane__banner"><Banner tone="warning" glyph="🕑">{t('past.readOnly')}</Banner></div>}
+      {past && <div className="ev2-pane__banner"><Banner tone="warning" glyph="🕑">{t('past.readOnly')}</Banner></div>}
       {selected === 0 && <StateView kind="nothing-selected" compact />}
       <PropsSection tier="main" title={m ? L(m.description) : undefined}>
         <FieldList className="ds-flist" rows={main} />
