@@ -897,7 +897,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     const defOf = (lc: LoadedComponent | undefined) => (lc ? JSON.stringify({ ...lc.component, state: undefined, lifecycle: { ...lc.component.lifecycle, modified: undefined }, parts: lc.parts }) : '');
     const touched = [...new Set([...Object.keys(o.base.components), ...Object.keys(snapState.components)])].filter(id => defOf(o.base.components[id]) !== defOf(snapState.components[id])).sort();
     const body = formatCommitMessage({ title, body: labels, author: authors.length === 1 ? authors[0] : user, ...(authors.some(a => a.startsWith('agent:')) ? { onBehalf: `Asystent (dla ${user})` } : {}),
-      ...(opts.name ? { versionName: opts.name } : {}), ...(opts.auto ? { auto: true } : {}), ...(opts.restoredFrom ? { restoredFrom: opts.restoredFrom } : {}), components: touched.length ? touched : undefined, ...(impact ? { impact } : {}) });
+      ...(opts.name ? { versionName: opts.name } : {}), ...(opts.auto ? { auto: true } : {}), ...(opts.restoredFrom ? { restoredFrom: opts.restoredFrom } : {}), components: touched.length ? touched : undefined, workspace: o.ws, ...(impact ? { impact } : {}) });
     head = await store.commit(branch, o.baseCommit, files, body);
     if (open !== o) return { version: head };
     // #910: the changes waiting to be reconciled were not in this commit – they stay (Keep mine / Take theirs)
@@ -982,9 +982,12 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       const meta = parseCommitMessage(v.message);
       let comps = meta.components ?? [];
       let inWs = true;
-      if (meta.components) {
-        inWs = meta.components.length > 0 || !!meta.versionName || !changesOf || (await changesOf(v.id)).some(p => p.startsWith(workspaceDir(o.ws)) || p === versionsFile(o.ws));
-      } else if (changesOf) {
+      // #864: one store holds every workspace, and component ids are not unique across workspaces – a save belongs
+      // here when it names this workspace, else when it wrote this workspace's files
+      if (meta.workspace) inWs = meta.workspace === o.ws;
+      else if (meta.components && !changesOf) inWs = true;
+      else if (meta.components) inWs = (await changesOf!(v.id)).some(p => p.startsWith(workspaceDir(o.ws)) || p === versionsFile(o.ws));
+      else if (changesOf) {
         const paths = await changesOf(v.id);
         inWs = paths.some(p => p.startsWith(workspaceDir(o.ws)) || p === versionsFile(o.ws));
         comps = [...new Set(paths.map(p => p.match(/^workspaces\/[^/]+\/(?:components|\.recycle)\/([^/]+)\//)?.[1]).filter((x): x is string => !!x))].sort();
@@ -1197,7 +1200,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     },
     blobUrl: path => blobs.url(path),
     save,
-    history: async limit => store.log(branch, limit),
+    // #864: the open workspace's saves only (the store holds every workspace); with none open, the whole log
+    history: async limit => (open ? (await historyOf({ ...(limit ? { limit } : {}) })).map(({ id, message, at }) => ({ id, message, at })) : store.log(branch, limit)),
     exportBundle, importBundle,
     component: (id): LoadedComponent | undefined => open?.state.components[id],
     find,

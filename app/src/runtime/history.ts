@@ -61,6 +61,7 @@ export interface CommitMeta {
   impact?: ImpactSummary;
   restoredFrom?: string;
   components?: ComponentId[];                    // components written
+  workspace?: string;                            // the workspace saved (#864: one store holds every workspace)
 }
 
 export function formatCommitMessage(m: CommitMeta): string {
@@ -72,6 +73,7 @@ export function formatCommitMessage(m: CommitMeta): string {
   if (m.versionName) trailers.push(`Myhouse-Version-Name: ${m.versionName.replace(/\n/g, ' ')}`);
   if (m.auto) trailers.push('Myhouse-Autosave: true');
   if (m.restoredFrom) trailers.push(`Myhouse-Restored-From: ${m.restoredFrom}`);
+  if (m.workspace) trailers.push(`Myhouse-Workspace: ${m.workspace}`);
   if (m.components?.length) trailers.push(`Myhouse-Components: ${m.components.join(',')}`);
   if (m.impact && !impactIsEmpty(m.impact)) trailers.push(`Myhouse-Impact: ${JSON.stringify(m.impact)}`);
   if (trailers.length) lines.push('', ...trailers);
@@ -90,6 +92,7 @@ export function parseCommitMessage(message: string): CommitMeta {
       else if (k === 'Version-Name') meta.versionName = v;
       else if (k === 'Autosave') meta.auto = v === 'true';
       else if (k === 'Restored-From') meta.restoredFrom = v;
+      else if (k === 'Workspace') meta.workspace = v;
       else if (k === 'Components') meta.components = v.split(',').filter(Boolean);
       else if (k === 'Impact') { try { meta.impact = JSON.parse(v) as ImpactSummary; } catch { /* malformed trailer: ignore */ } }
     } else if (l.startsWith('- ')) meta.body.push(l.slice(2));
