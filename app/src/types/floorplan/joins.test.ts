@@ -105,6 +105,15 @@ describe('#861 #906: separators follow moved walls; Move stretches the neighbour
     expect(closedArea(c)).toBeCloseTo(inner(10000, 9000), 2);
     expect(wall(c, 'Z2').length.v).toBeCloseTo(wall(c0, 'Z2').length.v + 1000, 1);
   });
+  it('#958: Move along the wall\'s own direction keeps the corners and both rooms (a joined wall cannot slide)', () => {
+    const c0 = split();
+    const c = run(c0, 'floorplan.transform', { ids: ['Z3'], op: 'move', dx: 500, dy: 0 });
+    expect(sol(c).rooms).toHaveLength(2);
+    expect(areas(c)).toEqual(areas(c0));
+    expect(wall(c, 'Z3').length.v).toBeCloseTo(wall(c0, 'Z3').length.v, 1);
+    expect(wall(c, 'Z2').length.v).toBeCloseTo(wall(c0, 'Z2').length.v, 1);
+    expect(sol(c).problems.map(p => p.code)).not.toContain('room-open');
+  });
   it('Move of a wall with a separator on it: the separator follows; moved together it is moved as is', () => {
     const c = run(split(), 'floorplan.transform', { ids: ['Z3'], op: 'move', dx: 0, dy: 1000 });
     expect(sol(c).rooms).toHaveLength(2);
