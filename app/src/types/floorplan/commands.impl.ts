@@ -19,6 +19,24 @@ import { bodies, derivedWallTop, type AnnotationFace } from './commands';
 
 const parts0Seps = (parts: Readonly<Parts>) => planParts(parts).rooms.separators;
 function frames(e: Edit) { return wallFrames(buildModel(e.parts, e.ctx.component.settings).model); }
+/** #885: an existing wall on the same level whose reference line runs within OVERLAP_MM of the new one's and covers
+ *  more than half of it, or undefined. */
+const OVERLAP_MM = 50;
+function overlapping(e: Edit, w: Wall2): string | undefined {
+  const fr = framesOf(e.touch('walls').done(), e.ctx.component.settings), f = fr.get(w.id);
+  if (!f?.ok) return undefined;
+  for (const x of e.pp.walls.walls) {
+    if (x.id === w.id || x.level !== w.level) continue;
+    const g = fr.get(x.id);
+    if (!g?.ok || Math.abs(f.d[0] * g.d[1] - f.d[1] * g.d[0]) > 1e-3) continue;
+    const off = Math.abs((g.a[0] - f.a[0]) * -f.d[1] + (g.a[1] - f.a[1]) * f.d[0]);
+    if (off > OVERLAP_MM) continue;
+    const t = (q: [number, number]) => (q[0] - f.a[0]) * f.d[0] + (q[1] - f.a[1]) * f.d[1];
+    const lo = Math.max(0, Math.min(t(g.a), t(g.b))), hi = Math.min(f.len, Math.max(t(g.a), t(g.b)));
+    if (hi - lo > f.len / 2) return x.id;
+  }
+  return undefined;
+}
 const normal = (d: [number, number], axis?: 'x' | 'y'): [number, number] => (axis === 'x' ? [0, 1] : axis === 'y' ? [1, 0] : [-d[1], d[0]]);
 
 /** Walls of the same group on the same axis line – moved together (a wall with doors on both sides). */
@@ -321,6 +339,9 @@ export const impl = {
       w = { ...base, start: attachA ? { attach: p.snapA! } : pt(p.snapA ? onHost(a, p.snapA) : a), end: attachB ? { attach: p.snapB! } : pt(p.snapB ? onHost(b, p.snapB) : b) };
     }
     e.pp.walls.walls.push(w);
+    // #885: a wall drawn over an existing one (same line, mostly the same span) would count twice in every schedule
+    const twin = overlapping(e, w);
+    if (twin) throw new Error(`There is already a wall here (${twin}). Select it to change it.`);
     for (const f of p.chainFix ?? []) {
       const x = e.wall(f.wall);
       if (f.reference) x.reference = f.reference;
