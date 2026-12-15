@@ -117,6 +117,51 @@ describe('draft rebase conflicts (E07-F03-S02)', () => {
   });
 });
 
+describe('#870: keep mine for several changes at once', () => {
+  it('kept changes apply oldest first (the later value wins) and changes outside the clash are not lost', async () => {
+    const { d, rt, a } = await seeded();
+    await rt.save();
+    rt.dispatch({ type: 'source.setValue', target: `test-house/${a}`, payload: { key: 'x', value: 1 } });   // conflicts below
+    const b = rt.createComponent({ type: 'test.sink', name: 'Bathroom', connect: [{ target: { component: '', port: 'values' }, source: { component: a, port: 'values' }, policy: 'review' }] });
+    rt.renameComponent(b, 'Bathroom R01');
+    rt.dispatch({ type: 'source.setValue', target: `test-house/${a}`, payload: { key: 'x', value: 7 } });
+    await rt.idle();
+    const other = createRuntime({ ...d, drafts: new MemoryDraftStore() });
+    await other.ready; await other.openWorkspace('test-house');
+    other.dispatch({ type: 'source.setValue', target: `test-house/${a}`, payload: { key: 'x', value: 2 } });
+    await other.save('partner');
+    const rt2 = createRuntime(d);
+    await rt2.ready; await rt2.openWorkspace('test-house');
+    const ids = rt2.conflicts().map(c => c.changeset.id);
+    expect(ids).toHaveLength(2);
+    // keep every change, chosen newest first on screen: they apply oldest first, nothing is left to reconcile, nothing is lost
+    const failures = rt2.resolveConflicts(Object.fromEntries([...ids].reverse().map(id => [id, 'mine' as const])));
+    expect(failures).toEqual([]);
+    expect(rt2.conflicts()).toHaveLength(0);
+    expect(val(rt2, a).x).toBe(7);
+    expect(rt2.component(b)!.component.name).toBe('Bathroom R01');
+  });
+
+  it('a kept change whose item is gone stays listed with its reason; take theirs clears it', async () => {
+    const { d, rt, a } = await seeded();
+    await rt.save();
+    rt.dispatch({ type: 'source.setValue', target: `test-house/${a}`, payload: { key: 'x', value: 1 } });
+    await rt.idle();
+    const other = createRuntime({ ...d, drafts: new MemoryDraftStore() });
+    await other.ready; await other.openWorkspace('test-house');
+    other.deleteComponent(a);
+    await other.save('partner');
+    const rt2 = createRuntime(d);
+    await rt2.ready; await rt2.openWorkspace('test-house');
+    const id = rt2.conflicts()[0].changeset.id;
+    const failures = rt2.resolveConflicts({ [id]: 'mine' });
+    expect(failures.map(f => f.id)).toEqual([id]);
+    expect(rt2.conflicts()).toHaveLength(1);
+    expect(rt2.resolveConflicts({ [id]: 'theirs' })).toEqual([]);
+    expect(rt2.conflicts()).toHaveLength(0);
+  });
+});
+
 describe('refresh all (E06-F02-S08)', () => {
   it('plans in topo order with one consolidated impact and applies as one undo step', async () => {
     const engine = new FakeEngineEx();
