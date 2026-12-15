@@ -1,6 +1,7 @@
 // Interior 4: shopping list – quantities of the interior parts split by room, with shop, link, price and cost.
 import { describe, expect, it } from 'vitest';
-import { schedule } from './compute';
+import { outputs, schedule } from './compute';
+import scheduleType from './index';
 import { emptySchedule } from './model';
 import { HOUSE, SEVERAL, shoppingRows } from './shopping';
 
@@ -119,5 +120,27 @@ describe('#858: worktop and plinth lines take the room of their run', () => {
     const placed = [{ urn: 'd/k#C1.worktop1', room: 'd/plan#R01' }, { urn: 'd/k#U1', room: 'd/plan#R01' }];
     const rows = shoppingRows([k as never], placed, [], [], ['d/plan#R01', 'd/plan#R02']);
     expect(rows[0].room).toBe('d/plan#R01');
+  });
+});
+describe('#873/#953: a left-out Finishes line (free surface, no owner in its scope) is left out too', () => {
+  it('matches the estimate key by line id when the scope names no component', () => {
+    const def = { ...emptySchedule(), template: 'shopping' as const, hidden: [], groupBy: [] };
+    const fin = { lines: [
+      { id: 'A:tile-600x600:pcs', item: 'Tile – pieces', product: 'tile-600x600', unit: 'pcs', qty: 14, scope: ['free:s1'], status: 'project', derivation: '' },
+      { id: 'A:tile-600x600:grout', item: 'Grout (Tile)', product: 'tile-600x600', unit: 'kg', qty: 0.4, scope: ['free:s1'], status: 'project', derivation: '', unitPrice: { amount: 15, currency: 'PLN' } },
+    ] };
+    const base = { quantities: one('k-schedule', fin) };
+    expect(schedule(def, base as never).table.rows.some(r => String(r.cells.item).startsWith('Grout'))).toBe(true);
+    // the estimate keys a line with no owner in its scope by ITS connector id, which the shopping list never sees
+    const left = schedule(def, { ...base, budget: one('b', { lines: [], totals: { net: 0, currency: 'PLN' }, excluded: ['k-costs#A:tile-600x600:grout'] }) } as never).table;
+    expect(left.rows.some(r => String(r.cells.item).startsWith('Grout'))).toBe(false);
+    expect(left.rows.some(r => String(r.cells.item).startsWith('Tile'))).toBe(true);
+  });
+});
+
+describe('#953: the engine hands every input port to the table output', () => {
+  it('dependsOn lists each declared input (else the engine never passes it, e.g. the estimate\'s budget)', () => {
+    const declared = scheduleType.manifest.ports.inputs.map(i => i.name);
+    expect([...(outputs.table.dependsOn.inputs ?? [])].sort()).toEqual([...declared].sort());
   });
 });

@@ -378,31 +378,65 @@ export function ConflictBanner() {
   );
 }
 
+/** Plain words for the reasons a kept change does not apply (#870: "Component furniture-r01 does not exist"). */
+export function conflictReason(error: string, t: ShellCtx['t']): string {
+  if (/^Component \S+ does not exist/.test(error)) return t('cf.gone');
+  if (/is in the recycle bin/.test(error)) return t('cf.binned');
+  return error;
+}
+
+/** #870: choose Keep mine / Take theirs per change, then Apply choices applies them all, oldest first. A kept change
+ *  that still does not apply stays in the list with its reason, so nothing is dropped without the user seeing why. */
 function ConflictPanel({ open, onClose }: { open: boolean; onClose(): void }) {
   const { t, runtime, snap, navigate, locale } = useShell();
   const rx = ext(runtime);
   const conflicts = rx.conflicts?.() ?? [];
+  const [choice, setChoice] = useState<Record<string, 'mine' | 'theirs'>>({});
+  const [failed, setFailed] = useState<Record<string, string>>({});
   useEffect(() => { if (open && !conflicts.length) onClose(); }, [open, conflicts.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!open) { setChoice({}); setFailed({}); } }, [open]);
   const ws = snap.current?.workspace.id;
-  const resolve = (id: string, choice: 'mine' | 'theirs') => {
-    try { rx.resolveConflict?.(id, choice); } catch (e) { notify({ kind: 'error', text: t('cf.mineFailed'), details: String((e as Error)?.message ?? e) }); }
+  const chosen = conflicts.filter(c => choice[c.changeset.id]).length;
+  const apply = (picked: Record<string, 'mine' | 'theirs'> = choice) => {
+    try {
+      const f = rx.resolveConflicts ? rx.resolveConflicts(picked) : Object.entries(picked).flatMap(([id, ch]) => {
+        try { rx.resolveConflict?.(id, ch); return []; } catch (e) { return [{ id, error: String((e as Error)?.message ?? e) }]; }
+      });
+      setFailed(Object.fromEntries(f.map(x => [x.id, x.error])));
+      setChoice(c => Object.fromEntries(Object.entries(c).filter(([id]) => f.some(x => x.id === id))));
+      if (f.length) notify({ kind: 'error', text: t('cf.mineFailed'), details: f.map(x => conflictReason(x.error, t)).join('\n') });
+    } catch (e) { notify({ kind: 'error', text: t('cf.mineFailed'), details: String((e as Error)?.message ?? e) }); }
   };
+  const all = (ch: 'mine' | 'theirs') => setChoice(Object.fromEntries(conflicts.map(c => [c.changeset.id, c.changeset.commands.length || ch === 'theirs' ? ch : 'theirs'])));
+  const footer = (
+    <>
+      <Button onClick={onClose}>{t('c.close')}</Button>
+      <Button variant="primary" disabled={!chosen} onClick={() => apply()}>{t('cf.apply', { n: chosen })}</Button>
+    </>
+  );
   return (
-    <Dialog open={open} onClose={onClose} width={720} title={t('cf.title')} subtitle={t('cf.lead')} closeLabel={t('c.close')} footer={<Button onClick={onClose}>{t('c.close')}</Button>}>
+    <Dialog open={open} onClose={onClose} width={720} title={t('cf.title')} subtitle={t('cf.lead')} closeLabel={t('c.close')} footer={footer}>
+      <div className="sh-conflict__all">
+        <Button size="sm" variant="ghost" onClick={() => all('mine')}>{t('cf.allMine')}</Button>
+        <Button size="sm" variant="ghost" onClick={() => all('theirs')}>{t('cf.allTheirs')}</Button>
+      </div>
       <ul className="sh-conflicts">
         {conflicts.map(c => {
-          const target = c.changeset.commands[0]?.target.split('/')[1];
+          const id = c.changeset.id, target = c.changeset.commands[0]?.target.split('/')[1];
+          const reason = failed[id] ?? c.error;
           return (
-            <li key={c.changeset.id} className="sh-conflict">
+            <li key={id} className="sh-conflict" data-conflict={id}>
               <div className="ds-grow">
                 <p className="sh-strong">{c.changeset.label}</p>
-                <p className="ds-hint">{c.error}</p>
+                <p className={failed[id] ? 'ds-error' : 'ds-hint'} role={failed[id] ? 'alert' : undefined}>{conflictReason(reason, t)}</p>
                 <p className="ds-muted sh-small">{fmtDateTime(c.changeset.at, locale)}</p>
               </div>
               <div className="sh-conflict__actions">
-                <Button size="sm" variant="primary" disabled={!c.changeset.commands.length} onClick={() => resolve(c.changeset.id, 'mine')}>{t('cf.mine')}</Button>
-                <Button size="sm" onClick={() => resolve(c.changeset.id, 'theirs')}>{t('cf.theirs')}</Button>
-                {target && ws && <Button size="sm" variant="ghost" onClick={() => { resolve(c.changeset.id, 'theirs'); onClose(); navigate(R.component(ws, target)); notify({ kind: 'transient', text: t('cf.editHint', { label: c.changeset.label }) }); }}>{t('cf.edit')}</Button>}
+                <Segmented size="sm" label={c.changeset.label} value={choice[id] ?? ''} onChange={v => setChoice(x => ({ ...x, [id]: v as 'mine' | 'theirs' }))} options={[
+                  ...(c.changeset.commands.length ? [{ value: 'mine', label: t('cf.mine') }] : []),
+                  { value: 'theirs', label: t('cf.theirs') },
+                ]} />
+                {target && ws && <Button size="sm" variant="ghost" onClick={() => { apply({ [id]: 'theirs' }); onClose(); navigate(R.component(ws, target)); notify({ kind: 'transient', text: t('cf.editHint', { label: c.changeset.label }) }); }}>{t('cf.edit')}</Button>}
               </div>
             </li>
           );
