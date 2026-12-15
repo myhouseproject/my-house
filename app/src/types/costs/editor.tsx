@@ -31,11 +31,18 @@ function download(name: string, data: string) {
 
 const pct = (r: number) => `${Math.round(r * 100)}%`;
 /** CSV for Excel: one row per line (with its VAT rate), then net, VAT per rate and gross. */
+/** The lines the CSV holds: a line left out of the estimate is not exported (#875: the message counts these). */
+export const exportedRows = (rows: CostRow[]) => rows.filter(x => !x.excluded);
+/** The message after a CSV export: counts the rows written, and says how many lines were left out. */
+export function csvReport(rows: CostRow[], fileName: string): string {
+  const n = exportedRows(rows).length, left = rows.length - n;
+  return `Exported ${n} ${n === 1 ? 'line' : 'lines'} to ${fileName}${left ? ` (${left} left out of the estimate, not exported)` : ''}`;
+}
 export function toCsv(rows: CostRow[], nameOf: (id: string) => string, e: { net: number; vat: number; gross: number; rates: { rate: number; vat: number }[] }): string {
   const esc = (s: string) => (/[,"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   const n = (v: number | null) => (v === null ? '' : v.toFixed(2));
   const out = ['From,Item,Product,Supplier,Qty,Unit,Unit price (net PLN),Total (net PLN),VAT,Price from'];
-  for (const r of rows.filter(x => !x.excluded)) out.push([r.extra ? 'Your lines' : nameOf(r.source), r.item, r.product, r.supplier, n(r.qty), unitText(r.unit), n(r.price), n(r.price === null ? null : r.total), pct(r.vatRate), FROM[r.from]].map(x => esc(String(x))).join(','));
+  for (const r of exportedRows(rows)) out.push([r.extra ? 'Your lines' : nameOf(r.source), r.item, r.product, r.supplier, n(r.qty), unitText(r.unit), n(r.price), n(r.price === null ? null : r.total), pct(r.vatRate), FROM[r.from]].map(x => esc(String(x))).join(','));
   out.push(`,Total (net),,,,,,${e.net.toFixed(2)},,`, ...e.rates.map(x => `,VAT ${pct(x.rate)},,,,,,${x.vat.toFixed(2)},,`), `,Total (gross),,,,,,${e.gross.toFixed(2)},,`);
   return out.join('\n');
 }
@@ -84,7 +91,7 @@ export default function CostsEditor(props: EditorProps) {
     return [...m.entries()].sort((a, b) => (a[0] === '' ? 1 : b[0] === '' ? -1 : 0));
   }, [e.rows]);
   const fileName = `${component.component.name.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase() || 'cost-estimate'}.csv`;
-  const exportCsv = () => { download(fileName, toCsv(e.rows, nameOf, e)); frame?.report?.(`Exported ${e.rows.length} lines to ${fileName}`); };
+  const exportCsv = () => { download(fileName, toCsv(e.rows, nameOf, e)); frame?.report?.(csvReport(e.rows, fileName)); };
   const basis = drawingBasis(e.rows), stales = staleLines(part, basis);
   const stale = e.rows.filter(r => stales.has(r.key) || r.linkGone).length;
   const rowOf = (key: string) => e.rows.find(r => r.key === key) ?? e.repeats.find(r => r.key === key);

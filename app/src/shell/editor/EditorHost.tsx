@@ -53,6 +53,8 @@ import { SelectionRemarks } from './v2/panes/SelectionRemarks';
 import { CheckPane, groupRemarks } from './v2/panes/CheckPane';
 import { PartProps } from './v2/panes/PartProps';
 import { useEditMode } from './useEditMode';
+import { ViewModeSwitch } from './ViewModeSwitch';
+import { hasViewModes } from '../viewModes';
 import { editMode } from '../editMode';
 import type { StatusReport } from './v2/StatusBar';
 // S6p: the phone part viewer loads with the phone shell chunk
@@ -107,7 +109,7 @@ const viewExports = (tr: ChromeCommand[] | undefined) => { const out = tr?.filte
 
 /** E01-F01-S05: the right pane of a split editor area – its own view state, selection shared with the primary. */
 
-export interface SecondaryPane { primaryId: ComponentId; primaryParams: EditorParams; onClose(): void }
+export interface SecondaryPane { primaryId: ComponentId; primaryParams: EditorParams; onClose(): void; /** #823 view modes */ viewMode?: 'split' | '3d' | 'dollhouse'; viewLevel?: string }
 
 export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: string; id: ComponentId; params: EditorParams; secondary?: SecondaryPane }) {
   const s = useShell();
@@ -423,6 +425,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     },
   };
   const props: EditorProps & { frame: EditorFrame } = {
+    ...(secondary?.viewMode ? { viewMode: secondary.viewMode, ...(secondary.viewLevel ? { viewLevel: secondary.viewLevel } : {}) } : {}),
     component: lc, status, inputs, outputs: outputs[c.id] ?? {}, locale,
     dispatch: stableProps.dispatch,
     selection: (params.sel as Urn[] | undefined) ?? EMPTY_SEL,
@@ -714,6 +717,10 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   ) : <FallbackEditor kind={plugin ? 'planned' : 'unknown'} onIO={() => setDialog('deps')} typeId={c.type.id} />;
 
   // S6p: the phone shows the part view-only in the phone viewer (shell/phone/PartViewer) – no ribbon, panes or tools
+  // view-mode switcher (#824): on the item itself, or on the 3D model shown for it in 3D / Dollhouse (in Split the
+  // plan beside it carries the switcher)
+  const vmItem = isPhone ? undefined : secondary ? (secondary.viewMode && secondary.viewMode !== 'split' ? secondary.primaryId : undefined)
+    : hasViewModes(snap.current, registry, id) ? id : undefined;
   if (isPhone && !secondary) {
     const selName = selection.map(u => msg(locale, chrome.elementLabel?.(u)) || u.split('#').pop()).join(', ');
     return (
@@ -739,6 +746,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
         anchors={anchors}
         status={{ hint: msg(locale, chrome.status.hint), hintTone: chrome.status.tone, report, impact: impactNode, facts, units: t(`units.${prefsState.display.units}` as 'units.mm') }}
         interacting={interacting} focusMode={focusMode} onExitFocus={() => setFocusMode(false)} readOnly={lockedRO} overlayPane={overlayPane} modeActions={modes.actions}
+        viewActions={vmItem ? <ViewModeSwitch ws={ws} item={vmItem} /> : undefined}
         secondary={secondary ? { title: c.name, onClose: secondary.onClose } : undefined} splitKey={key} hostOnly={hostOnly}
       />
       {modes.dialog}

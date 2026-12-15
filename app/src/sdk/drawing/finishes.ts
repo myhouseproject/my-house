@@ -61,13 +61,14 @@ export function bandArea(f: SurfaceFinish, band: Band): number {
 export interface ProductInfo { name: string; sku?: string; colour?: string; finish?: string; thickness_mm?: number; nominal?: string }
 export interface FinishRow { room: string; group: 'floor' | 'walls' | 'ceiling'; kind: string; product: string; productName: string; colour: string; buildUp: string; area_m2: number; length_m?: number; surfaces: string[]; status: string }
 
-/** Finishes schedule rows: per room × group × (kind, product), areas summed over the surfaces. */
-export function finishSchedule(finishes: SurfaceFinish[], product: (id: string) => ProductInfo | undefined, option?: string): FinishRow[] {
+/** Finishes schedule rows: per room × group × (kind, product), areas summed over the surfaces. `roomOf` names the room
+ *  (a room URN → "R07 Bathroom"); without it the room is the id in the URN. */
+export function finishSchedule(finishes: SurfaceFinish[], product: (id: string) => ProductInfo | undefined, option?: string, roomOf?: (urn: string) => string): FinishRow[] {
   const rows = new Map<string, FinishRow>();
   const order = { floor: 0, walls: 1, ceiling: 2 } as const;
   for (const f of finishes) {
     if (option && (f.option ?? 'A') !== option) continue;
-    const group = surfaceGroup(f.surface), room = (f.room.split('#').pop() ?? f.room);
+    const group = surfaceGroup(f.surface), room = roomOf ? roomOf(f.room) : (f.room.split('#').pop() ?? f.room);
     for (const b of f.bands as Band[]) {
       if (b.kind === 'none') continue;
       const pid = b.product ?? '';

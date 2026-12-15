@@ -8,6 +8,7 @@ import { CONTRACT_RELATIONSHIPS } from '../../kernel/semantic/schema';
 import { semanticEx } from '../../kernel/semantic/semantic';
 import type { CheckDef, ComputeContext, MeasureDef, OutputDef, Parts, Problem, ResolvedInputs, Status } from '../../sdk';
 import { inputPayloads, r1, readPart, weakest } from '../../sdk';
+import { roomCode } from '../../sdk/roomCode';
 import { levelHeights, planOf, urnPrefixOf } from './adapter';
 import { MODEL, type GeometryLevel, type ModelPart, type P2, type RoomSet, type SemanticModel, type Surface, type SurfaceSet } from './model';
 import { buildScene } from './scene3d';
@@ -76,14 +77,16 @@ export function surfaces(a: Assembly, datum: ModelPart['surfaceDatum']): Surface
   const out: Surface[] = [];
   for (const L of a.building.levels) {
     const names = new Map(L.rooms.map(r => [r.id, r.name?.trim() ?? '']));
+    const codes = new Map(L.rooms.map(r => [r.id, roomCode(r)]));
     for (const f of L.surfaces) {
       const holes = f.openings.map(o => o.outline as P2[]);
-      const roomName = names.get(f.room);
+      const roomName = names.get(f.room), code = codes.get(f.room);
       out.push({
         urn: a.urn(L.level.id, f.urn), room: a.urn(L.level.id, f.room), kind: f.kind, polygon2d: f.outline as P2[], frame3d: f.frame, holes,
         openings: f.openings.map(o => { const xs = o.outline.map(p => p[0]), ys = o.outline.map(p => p[1]); const x = Math.min(...xs), y = Math.min(...ys); return { urn: a.urn(L.level.id, o.id), x, y, w: r1(Math.max(...xs) - x), h: r1(Math.max(...ys) - y) }; }),
         grossArea_m2: f.grossArea_m2.v, netArea_m2: f.netArea_m2.v, perimeter_m: f.perimeter_m.v, datum, status: f.status,
         ...(roomName ? { roomName } : {}),
+        ...(code ? { roomCode: code } : {}),
       });
     }
   }

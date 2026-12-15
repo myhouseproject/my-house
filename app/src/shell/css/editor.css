@@ -86,9 +86,13 @@
 .sh-io__update { flex-basis: 100%; font-size: 0.85em; color: var(--info-fg); background: var(--info-bg); border-radius: var(--radius-control); padding: var(--s-1) var(--s-2); }
 
 /* ---- R2 split editor area (E01-F01-S05) ---- */
+.sh-vmode { display: flex; align-items: center; gap: var(--s-1); margin-inline: var(--s-2); font-size: 0.85em; color: var(--ink-2); white-space: nowrap; }
+.sh-vmode select { width: auto; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius-control); padding: 0 var(--s-1); }
+.sh-vmode-none { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px; color: var(--ink-2); }
 .sh-edsplit { position: relative; display: flex; height: 100%; min-height: 0; min-width: 0; }
 .sh-edsplit__pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; flex-grow: 0; flex-shrink: 1; }
 .sh-edsplit__pane > * { flex: 1; min-height: 0; }
+.sh-edsplit__pane[hidden] { display: none; }
 .sh-edsplit__divider { flex: 0 0 6px; cursor: col-resize; background: var(--line); }
 .sh-edsplit__divider:hover, .sh-edsplit__divider:focus-visible { background: var(--accent); outline: none; }
 .sh-edsplit__drop { position: absolute; top: 0; right: 0; bottom: 0; width: 22%; min-width: 120px; display: grid; place-items: center; background: var(--overlay); border-left: 3px dashed var(--accent); color: var(--ink); z-index: 20; text-align: center; padding: var(--s-3); }

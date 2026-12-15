@@ -10,6 +10,7 @@ import { compileFilter, compileRow, evalRow, rowEvaluator } from '../../kernel/m
 import { MeasureError } from '../../kernel/measure/lang';
 import type { CheckDef, ComponentId, OutputDef, Problem, ReadingStatus, ResolvedInputs } from '../../sdk';
 import { inputPayloads, readPart, weakest } from '../../sdk';
+import { roomCode, roomTitle } from '../../sdk/roomCode';
 import { SCHEDULE, SchedulePart, emptySchedule, migrateSchedulePart, type Cell, type FieldFilter, type RoomSet, type ScheduleColumn, type SemanticModel, type Table, type Template } from './model';
 import { checkUnits, unitOfColumn } from './units';
 import { VIRTUAL_UNITS, compileVirtual, finishRows, tileRows, type FinishLayoutIn, type ProductIn, type Row } from './virtual';
@@ -30,7 +31,7 @@ export function daylightCell(room: Record<string, unknown>, windowFloor_pct: unk
   return daylightOkPct(typeof windowFloor_pct === 'number' && Number.isFinite(windowFloor_pct) ? windowFloor_pct : 0) ? '✓' : '✗';
 }
 
-type Col = { id: string; label: { pl: string; en: string }; type: 'string' | 'number'; unit?: string; digits?: number; total?: 'sum' | 'none'; expr?: string; measure?: string; custom?: boolean; rule?: 'daylight' | 'roomClass' | 'floorFinish' | 'usable' };
+type Col = { id: string; label: { pl: string; en: string }; type: 'string' | 'number'; unit?: string; digits?: number; total?: 'sum' | 'none'; expr?: string; measure?: string; custom?: boolean; rule?: 'daylight' | 'roomClass' | 'floorFinish' | 'usable' | 'roomCode' };
 const s = (id: string, pl: string, en: string, expr: string): Col => ({ id, label: { pl, en }, type: 'string', expr, total: 'none' });
 const n = (id: string, pl: string, en: string, expr: string, unit?: string, digits = 2, total: 'sum' | 'none' = 'sum'): Col => ({ id, label: { pl, en }, type: 'number', expr, ...(unit ? { unit } : {}), digits, total });
 
@@ -52,7 +53,8 @@ export const TEMPLATE_DEFS: Record<Template, TemplateDef> = {
     // acceptance-5: the room schedule opens with 7 columns (the others are one tick away in Properties › More fields)
     hidden: ['level', 'perimeter_m', 'netWall_m2', 'openings', 'skirting_m', 'windowFloor_pct', 'daylight', 'volume_m3'], label: { pl: 'Pomieszczenia', en: 'Rooms' }, title: { pl: 'Zestawienie powierzchni', en: 'Room schedule' },
     columns: [
-      s('room', 'Pomieszczenie', 'Room', 'id'), s('name', 'Nazwa', 'Name', 'name'), s('level', 'Kondygnacja', 'Level', 'level'),
+      // #856: the room as the plan shows it – a room created as R01 and renumbered to 7 reads R07
+      { id: 'room', label: { pl: 'Pomieszczenie', en: 'Room' }, type: 'string', total: 'none', rule: 'roomCode' }, s('name', 'Nazwa', 'Name', 'name'), s('level', 'Kondygnacja', 'Level', 'level'),
       // PN-ISO 9836 split (E20-F02-S01, architect finding m5): usable / service (garage, boiler and plant rooms) / circulation
       { id: 'class', label: { pl: 'Rodzaj powierzchni (PN-ISO 9836)', en: 'Area class (PN-ISO 9836 – verify)' }, type: 'string', total: 'none', rule: 'roomClass' },
       { id: 'floorFinish', label: { pl: 'Posadzka', en: 'Floor finish' }, type: 'string', total: 'none', rule: 'floorFinish' },
@@ -159,12 +161,16 @@ export const KIND_EN: Record<string, string> = {
   wallpaper: 'wallpaper', slats: 'slats', carpet: 'carpet', none: 'no finish',
 };
 const DISPLAY_COLS = new Set(['kind', 'kinds', 'level', 'rooms', 'room']);
-/** Display names for codes and ids: kinds in English, level ids → level names, room urns/ids → "number name". */
+/** Display names for codes and ids: kinds in English, level ids → level names, room urns/ids → "R07 Bathroom". */
 export function displayNames(tables: Record<string, Record<string, unknown>[]>) {
   const levels = new Map<string, string>(), rooms = new Map<string, string>();
   for (const l of tables.Levels ?? []) { const n = typeof l.name === 'string' && l.name ? l.name : undefined; if (n) { if (l.id) levels.set(String(l.id), n); if (l.urn) levels.set(String(l.urn), n); } }
   for (const r of tables.Rooms ?? []) {
-    const label = [r.number ?? '', r.name ?? ''].map(String).filter(Boolean).join(' ').trim();
+    // #856: a drawn room (id R01, number 7) reads "R07 Bathroom", as on the plan and the room sheet; an imported
+    // house numbering ("1.08") stays as it is
+    const drawn = typeof r.number === 'number' && Number.isInteger(r.number) && /^R\d+$/.test(String(r.id ?? ''));
+    const label = drawn ? roomTitle({ id: String(r.id), number: r.number as number, name: typeof r.name === 'string' ? r.name : undefined })
+      : [r.number ?? '', r.name ?? ''].map(String).filter(Boolean).join(' ').trim();
     if (!label) continue;
     for (const k of [r.urn, r.id]) if (k) { rooms.set(String(k), label); rooms.set(String(k).split('#').pop()!, label); }
   }
@@ -373,6 +379,7 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
     }
     for (const c of all) {
       if (c.rule === 'daylight') cells[c.id] = tpl.table === 'Rooms' ? daylightCell(r, cells.windowFloor_pct, spacePct) : null;
+      else if (c.rule === 'roomCode') cells[c.id] = roomCode({ id: String(r.id ?? ''), number: typeof r.number === 'number' ? r.number : undefined }) ?? null;
       else if (c.rule === 'roomClass') cells[c.id] = tpl.table === 'Rooms' ? AREA_CLASS_NAME[areaClass(r.name)] : null;
       else if (c.rule === 'usable') cells[c.id] = tpl.table === 'Rooms' ? round(usableArea(r)) : tpl.table === 'Levels' ? round(levelUsableArea(tables.Rooms, r.id)) : null;
       else if (c.rule === 'floorFinish') cells[c.id] = floorOf ? floorOf(String(r.urn ?? ''), String(r.id ?? '')) : null;

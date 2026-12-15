@@ -1,6 +1,6 @@
 // "New item" gallery (owner request 2026-12-10, modelled on the Fabric / Power BI "New item" dialog): a filter field,
-// Favourites / All items, a Recents row, then every kind of item in categories that follow the product modules
-// (Land, Building, Interior, Outputs, Files and measurements, Library). Each card has an icon, a name, one plain line
+// Favourites / All items, a Recents row, then every kind of item in the agreed categories (Ideas, Land, Building,
+// Installations, Interior, Products, Analysis, Documents, Files – owner 2026-12-14, #754). Each card has an icon, a name, one plain line
 // on what it is for, and a star. Recents and favourites are kept on this device (localStorage).
 import { useMemo, useState, type ReactNode } from 'react';
 import type { ComponentTypePlugin } from '../sdk/plugin';
@@ -10,30 +10,36 @@ import { TypeIcon } from './common';
 import type { StringKey } from './i18n';
 import { ROOM_KINDS, kindOfCardId, roomCardId, type RoomKind } from './rooms/kinds';
 
-/** Module groups, in the order they are shown. A type lands in a group by its manifest category. */
+/** The item categories agreed with the owner (2026-12-14, #754), in the order they are shown. A type lands in a
+ *  category by its id (`types`); a type not listed falls back on its manifest category (`cats`). Categories with no
+ *  item type built yet (Ideas: brief, sketch notebook, mood board) are shown with a "coming" line. */
 export const ITEM_GROUPS = [
-  { id: 'land', cats: ['site'] },
-  { id: 'building', cats: ['building'] },
-  { id: 'interior', cats: ['interiors', 'services'] },
-  { id: 'outputs', cats: ['deliverables', 'money', 'assistant'] },
-  { id: 'sources', cats: ['sources'] },
-  { id: 'library', cats: ['library'] },
+  { id: 'ideas', types: [], cats: [] },
+  { id: 'land', types: ['site', 'map', 'terrain', 'surroundings', 'garden'], cats: ['site'] },
+  { id: 'building', types: ['floorplan', 'model'], cats: ['building'] },
+  { id: 'installations', types: ['lighting', 'plumbing'], cats: ['services'] },
+  { id: 'interior', types: ['room', 'furnishing', 'kitchen', 'bathroom', 'cladding'], cats: ['interiors'] },
+  { id: 'products', types: ['library'], cats: ['library'] },
+  { id: 'analysis', types: ['schedule', 'costs'], cats: ['money', 'assistant'] },
+  { id: 'documents', types: ['section', 'sheet', 'render'], cats: ['deliverables'] },
+  { id: 'files', types: ['documents', 'underlay', 'survey', 'photos'], cats: ['sources'] },
 ] as const;
 export type ItemGroupId = typeof ITEM_GROUPS[number]['id'];
 /** Preferred order inside a group (the most used first); types not listed follow by name. */
-const ORDER = ['site', 'map', 'terrain', 'surroundings', 'garden', 'floorplan', 'model', 'section', 'room', 'furnishing', 'kitchen', 'bathroom', 'cladding', 'lighting', 'plumbing',
-  'schedule', 'costs', 'sheet', 'render', 'documents', 'underlay', 'survey', 'photos', 'library'];
+const ORDER: string[] = ITEM_GROUPS.flatMap(g => [...g.types]);
 const short = (typeId: string) => typeId.replace(/^myhouse\./, '');
 
 export function groupOf(pl: ComponentTypePlugin): ItemGroupId {
-  return ITEM_GROUPS.find(g => (g.cats as readonly string[]).includes(pl.manifest.category))?.id ?? 'library';
+  const id = short(pl.manifest.id);
+  return ITEM_GROUPS.find(g => (g.types as readonly string[]).includes(id))?.id
+    ?? ITEM_GROUPS.find(g => (g.cats as readonly string[]).includes(pl.manifest.category))?.id ?? 'products';
 }
 
 /** Types grouped for the gallery (planned types are left out: a kind is offered once its editor exists). */
 export function groupTypes(list: ComponentTypePlugin[]): { id: ItemGroupId; types: ComponentTypePlugin[] }[] {
   const rank = (pl: ComponentTypePlugin) => { const i = ORDER.indexOf(short(pl.manifest.id)); return i < 0 ? ORDER.length : i; };
   return ITEM_GROUPS.map(g => ({
-    id: g.id,
+    id: g.id as ItemGroupId,
     types: list.filter(pl => pl.manifest.maturity !== 'planned' && groupOf(pl) === g.id).sort((a, b) => rank(a) - rank(b) || a.manifest.id.localeCompare(b.manifest.id)),
   })).filter(g => g.types.length);
 }
@@ -75,11 +81,11 @@ export function NewItemGallery({ types, onPick, extra, roomCards }: {
   const rooms = roomCards !== false ? ROOM_KINDS.filter(k => types.some(p => p.manifest.id === k.tool && p.manifest.maturity !== 'planned')
     && (view === 'all' || !!qq || fav.includes(roomCardId(k.id)))
     && (!qq || [roomName(k), roomDesc(k), t('item.g.interior'), t('room.cards')].some(s => s.toLowerCase().includes(qq)))) : [];
-  const groups = groupTypes(shown);
-  if (rooms.length && !groups.some(g => g.id === 'interior')) {
-    const at = groups.findIndex(g => ITEM_GROUPS.findIndex(x => x.id === g.id) > ITEM_GROUPS.findIndex(x => x.id === 'interior'));
-    groups.splice(at < 0 ? groups.length : at, 0, { id: 'interior', types: [] });
-  }
+  // browsing (All, no filter): every category is shown, in the agreed order, even one with nothing to add yet (#754)
+  const browsing = !qq && view === 'all';
+  const found = groupTypes(shown);
+  const groups = ITEM_GROUPS.map(g => found.find(x => x.id === g.id) ?? { id: g.id as ItemGroupId, types: [] as ComponentTypePlugin[] })
+    .filter(g => browsing || g.types.length || (g.id === 'interior' && rooms.length));
   const recents = read(RECENT_KEY).map(id => {
     const k = kindOfCardId(id);
     if (k) return roomCards !== false && types.some(p => p.manifest.id === k.tool) ? { id, name: roomName(k), icon: <RoomIcon kind={k} size={20} /> } : undefined;
@@ -157,8 +163,9 @@ export function NewItemGallery({ types, onPick, extra, roomCards }: {
         {g.types.length > 0 && <div className="sh-ni-cards" role="list">
           {g.types.map(pl => card(pl.manifest.id, typeName(pl.manifest.id), desc(pl), <TypeIcon typeId={pl.manifest.id} tinted size={18} />))}
         </div>}
+        {!g.types.length && !(g.id === 'interior' && rooms.length) && <p className="ds-hint" data-testid={`ni-empty-${g.id}`}>{t('ni.coming')}</p>}
       </>))}
-      {!groups.length && !rooms.length && <p className="ds-hint">{view === 'fav' && !fav.length ? t('ni.noFav') : t('create.noTypes')}</p>}
+      {!groups.some(g => g.types.length) && !rooms.length && <p className="ds-hint">{view === 'fav' && !fav.length ? t('ni.noFav') : t('create.noTypes')}</p>}
       {extra && !qq && view === 'all' && section('sets', t('ni.sets'), t('ni.setsLead'), extra)}
     </div>
   );

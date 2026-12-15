@@ -75,7 +75,7 @@ describe('Shopping list schedule', () => {
       products: one('pr', { products }), rooms: one('r', rooms),
     } as never).table;
     expect(t.columns.map(c => c.id)).toEqual(['room', 'item', 'product', 'supplier', 'link', 'qty', 'unit', 'price', 'cost']);
-    expect(t.rows.some(r => r.cells.room === '1 Salon')).toBe(true);
+    expect(t.rows.some(r => r.cells.room === 'R01 Salon')).toBe(true);   // #856: the room as the plan names it
     expect(t.totals?.cost).toBe(2700);
   });
 });

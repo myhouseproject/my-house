@@ -19,15 +19,20 @@ export interface Sources {
   options: { id: string; name: string; active: boolean }[];
   products: Map<string, ProductIn['product']>;
   surfaces: Map<string, SurfaceSetIn['surfaces'][number]>;
+  /** room URN (and its id) → "R07 Bathroom", from SurfaceSet@1.4 `roomCode` and @1.3 `roomName` (OUT-SHEET-016). */
+  roomTitles: Map<string, string>;
   /** cladding Quantities lines (order quantities per option/product: '<opt>:<product>:pcs|pack|adhesive|grout'). */
   qty: Map<string, number>;
 }
 export const frag = (urn: string) => urn.split('#').pop() ?? urn;
 export const surfaceLabel = (urn: string) => { const f = frag(urn); const i = f.indexOf('.'); return i < 0 ? f : f.slice(i + 1); };
 export const roomLabel = (urn: string) => frag(urn).split('.')[0];
+/** The room as people see it on tiler sheets ("R07 Bathroom", as on room sheets); a SurfaceSet before 1.3 (no room
+ *  code or name) falls back to the id in the URN. Sheet ids keep the id, so they stay stable when a room is renumbered. */
+export const roomTitleOf = (s: Pick<Sources, 'roomTitles'>, urn: string) => s.roomTitles.get(urn) ?? s.roomTitles.get(frag(urn).split('.')[0]) ?? roomLabel(urn);
 
 export function sourcesOf(inputs: ResolvedInputs): Sources {
-  const s: Sources = { views: new Map(), tables: new Map(), finishes: [], options: [], products: new Map(), surfaces: new Map(), qty: new Map() };
+  const s: Sources = { views: new Map(), tables: new Map(), finishes: [], options: [], products: new Map(), surfaces: new Map(), roomTitles: new Map(), qty: new Map() };
   for (const x of inputs.view ?? []) if (x.payload) s.views.set(x.connectorId, normalizeDrawing(x.payload as Drawing));
   for (const x of inputs.table ?? []) if (x.payload) s.tables.set(x.connectorId, x.payload as TableIn);
   for (const x of inputs.finishes ?? []) {
@@ -44,7 +49,12 @@ export function sourcesOf(inputs: ResolvedInputs): Sources {
     // local cladding products have no ProductRef: take the name from the quantity line ('Płytka 30×60 – sztuki')
     if (ln.product && !s.products.has(ln.product) && !/^(Klej|Fuga|Adhesive|Grout)/.test(ln.item)) s.products.set(ln.product, { urn: ln.product, name: ln.item.split(' – ')[0] });
   }
-  for (const x of inputs.surfaces ?? []) for (const f of (x.payload as SurfaceSetIn | undefined)?.surfaces ?? []) { s.surfaces.set(f.urn, f); s.surfaces.set(frag(f.urn), f); }
+  for (const x of inputs.surfaces ?? []) for (const f of (x.payload as SurfaceSetIn | undefined)?.surfaces ?? []) {
+    s.surfaces.set(f.urn, f); s.surfaces.set(frag(f.urn), f);
+    const code = f.roomCode?.trim(), name = f.roomName?.trim();
+    const title = [code, name && name !== code ? name : ''].filter(Boolean).join(' ');
+    if (title && f.room) { s.roomTitles.set(f.room, title); s.roomTitles.set(frag(f.room), title); }
+  }
   return s;
 }
 
@@ -85,7 +95,7 @@ export function tilerOption(part: SheetSetPart, s: Sources): string {
 
 // ---------- planning ----------
 export type PlannedKind = 'views' | 'tiler-overview' | 'tiler-surface' | 'tiler-quantities' | 'finishes';
-export interface PlannedSheet { rows?: [number, number]; tableCont?: { table: string; from: number; to: number }; id: string; title: string; kind: PlannedKind; size: 'A4' | 'A3' | 'A2'; orientation: 'landscape' | 'portrait'; room?: string; surface?: string; cutPage?: number; cutPages?: number; sheet?: SheetPart }
+export interface PlannedSheet { rows?: [number, number]; tableCont?: { table: string; from: number; to: number }; id: string; title: string; kind: PlannedKind; size: 'A4' | 'A3' | 'A2'; orientation: 'landscape' | 'portrait'; room?: string; /** "R07 Bathroom" (roomTitleOf) */ roomTitle?: string; surface?: string; cutPage?: number; cutPages?: number; sheet?: SheetPart }
 
 const SURF_ORDER = (label: string) => { const m = label.match(/^S(\d+)/); if (m) return Number(m[1]); if (label === 'F') return 1000; if (label === 'C') return 1001; return 2000; };
 export const roomFinishes = (s: Sources, option: string) => {
@@ -138,20 +148,20 @@ export function planSheets(part: SheetSetPart, s: Sources, l: Locale = 'en'): Pl
     }
   }
   for (const [room, list] of roomFinishes(s, option)) {
-    const R = roomLabel(room);
+    const R = roomLabel(room), RT = roomTitleOf(s, room);
     const tiled = list.filter(f => f.pieces.length || f.bands.some(b => b.kind === 'tiles'));
     if (!tiled.length) continue;
-    if (part.tiler.overview) out.push({ id: `T-${R}-overview`, title: `${R} – ${T(l, 'rozwinięcie okładzin', 'finish unfolding')} (${T(l, 'opcja', 'option')} ${option})`, kind: 'tiler-overview', size: part.size, orientation: 'landscape', room });
+    if (part.tiler.overview) out.push({ id: `T-${R}-overview`, title: `${RT} – ${T(l, 'rozwinięcie okładzin', 'finish unfolding')} (${T(l, 'opcja', 'option')} ${option})`, kind: 'tiler-overview', size: part.size, orientation: 'landscape', room, roomTitle: RT });
     for (const f of tiled) {
       const [, H] = paperSize(part.size, 'landscape');
       const n = numberCuts(f).length;
       const first = cutCapacity(H, true), next = cutCapacity(H, false);
       const pages = n <= first ? 1 : 1 + Math.ceil((n - first) / next);
       for (let i = 0; i < pages; i++) {
-        out.push({ id: `T-${R}-${surfaceLabel(f.surface)}${i ? `-${i + 1}` : ''}`, title: `${R} – ${surfaceNoun(surfaceLabel(f.surface), l)} ${surfaceLabel(f.surface)}${i ? ` – ${T(l, 'docinki (cd.)', 'cuts (cont.)')}` : ''}`, kind: 'tiler-surface', size: part.size, orientation: 'landscape', room, surface: f.surface, cutPage: i, cutPages: pages });
+        out.push({ id: `T-${R}-${surfaceLabel(f.surface)}${i ? `-${i + 1}` : ''}`, title: `${RT} – ${surfaceNoun(surfaceLabel(f.surface), l)} ${surfaceLabel(f.surface)}${i ? ` – ${T(l, 'docinki (cd.)', 'cuts (cont.)')}` : ''}`, kind: 'tiler-surface', size: part.size, orientation: 'landscape', room, roomTitle: RT, surface: f.surface, cutPage: i, cutPages: pages });
       }
     }
-    if (part.tiler.quantities) out.push({ id: `T-${R}-quantities`, title: `${R} – ${T(l, 'zestawienie materiałów', 'material quantities')}`, kind: 'tiler-quantities', size: part.size, orientation: 'landscape', room });
+    if (part.tiler.quantities) out.push({ id: `T-${R}-quantities`, title: `${RT} – ${T(l, 'zestawienie materiałów', 'material quantities')}`, kind: 'tiler-quantities', size: part.size, orientation: 'landscape', room, roomTitle: RT });
   }
   return out;
 }
@@ -203,5 +213,5 @@ export function tableFromContract(t: TableIn, width: number, l: Locale): { cols:
 
 // ----- finishes schedule (all kinds) -----
 export function finishRows(s: Sources, option: string) {
-  return finishSchedule(s.finishes.map(x => x.f), id => { const p = s.products.get(id) as (ProductIn['product'] & { colour?: string; finish?: string; thickness_mm?: number }) | undefined; return p ? { name: p.name, ...(p.colour ? { colour: p.colour } : {}), ...(p.finish ? { finish: p.finish } : {}), ...(p.thickness_mm ? { thickness_mm: p.thickness_mm } : {}) } : undefined; }, option);
+  return finishSchedule(s.finishes.map(x => x.f), id => { const p = s.products.get(id) as (ProductIn['product'] & { colour?: string; finish?: string; thickness_mm?: number }) | undefined; return p ? { name: p.name, ...(p.colour ? { colour: p.colour } : {}), ...(p.finish ? { finish: p.finish } : {}), ...(p.thickness_mm ? { thickness_mm: p.thickness_mm } : {}) } : undefined; }, option, urn => roomTitleOf(s, urn));
 }
