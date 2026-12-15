@@ -63,7 +63,8 @@ export function shoppingRows(quantities: QuantitiesIn[], located: Located[], pro
       // pieces with one piece per scope element are split by room; anything else over several rooms stays one row
       const split = line.unit === 'pcs' && rooms.size > 1 && line.qty === line.scope.length;
       const known = [...rooms.keys()].filter(Boolean);
-      const parts: [string, number][] = split ? [...rooms.entries()] : [[known.length === 1 && rooms.size === 1 ? known[0] : known.length ? SEVERAL : '', line.qty]];
+      // #858: elements whose room is not known (a run with nothing placed) do not make a line "several rooms"
+      const parts: [string, number][] = split ? [...rooms.entries()] : [[known.length === 1 ? known[0] : known.length ? SEVERAL : '', line.qty]];
       for (const [room, n] of parts) {
         const qty = r2(n);
         rows.push({ urn: `q${qi}:${line.id}@${room || 'house'}`, room: room || HOUSE, ...base, qty, cost: price !== undefined ? r2(qty * price) : null });

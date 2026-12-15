@@ -112,3 +112,12 @@ describe('#873: a line left out of the estimate is left out of the shopping list
     expect(left.totals?.cost ?? 0).toBe(0);
   });
 });
+
+describe('#858: worktop and plinth lines take the room of their run', () => {
+  it('a whole-run line over a placed run and a run with nothing placed is in the placed run\'s room', () => {
+    const k = { lines: [{ id: 'kit.worktop', item: 'Worktop 38 mm', unit: 'm', qty: 1.4, scope: ['d/k#C1', 'd/k#C2'], status: 'project', derivation: '', unitPrice: { amount: 600, currency: 'PLN' } }] };
+    const placed = [{ urn: 'd/k#C1.worktop1', room: 'd/plan#R01' }, { urn: 'd/k#U1', room: 'd/plan#R01' }];
+    const rows = shoppingRows([k as never], placed, [], [], ['d/plan#R01', 'd/plan#R02']);
+    expect(rows[0].room).toBe('d/plan#R01');
+  });
+});
