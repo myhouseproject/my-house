@@ -248,7 +248,7 @@ export class SelectTool implements Tool {
     if (!w || !nb) return false;
     const n = frame(w).n, axis = Math.abs(n[0]) > Math.abs(n[1]) ? 'x' : 'y';
     const mover = d.moving === 'a' ? w.id : nb.wall.id;
-    this.ctx.emit({ type: 'floorplan.addDimension', payload: { a: { wall: w.id, side, face: 'core' }, b: { wall: nb.wall.id, side: nb.otherSide, face: 'core' }, axis, target: r1(nb.distance), drives: `walls/${mover}/line` } });
+    this.ctx.emit({ type: 'floorplan.addDimension', payload: { a: { wall: w.id, side, face: nb.face }, b: { wall: nb.wall.id, side: nb.otherSide, face: nb.face }, axis, target: r1(nb.distance), drives: `walls/${mover}/line` } });
     this.dim = null;
     return true;
   }
