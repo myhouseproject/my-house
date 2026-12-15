@@ -9,8 +9,9 @@ import type { ComponentId, ProjectState, Urn } from '../core/model';
 import type { ProjectRuntime } from '../core/runtime';
 import type { TypeRegistry, TypeTemplate } from '../sdk/plugin';
 import { Button, Select } from '../sdk/ui/kit';
+import { roomCode } from '../sdk/roomCode';
 
-export interface RoomRef { urn: Urn; id: string; name: string; component: ComponentId; port: string }
+export interface RoomRef { urn: Urn; id: string; /** the number the plan shows ("R07") */ code: string; name: string; component: ComponentId; port: string }
 export interface TemplateEntry { typeId: string; template: TypeTemplate }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object';
@@ -38,7 +39,9 @@ export function roomsOf(state: ProjectState | null, outputs: Record<string, Reco
         // plans (a house and a room on its own floor) may both have an R01
         if (seen.has(r.urn)) continue;
         seen.add(r.urn);
-        out.push({ urn: r.urn, id, name: typeof r.name === 'string' ? r.name : id, component: lc.component.id, port: o.name });
+        // code = the number the plan shows (R07 for R01 renumbered to 7, #856); the id stays the value
+        const code = roomCode({ id, ...(typeof r.number === 'number' ? { number: r.number } : {}) }) ?? id;
+        out.push({ urn: r.urn, id, code, name: typeof r.name === 'string' ? r.name : id, component: lc.component.id, port: o.name });
       }
     }
   }
@@ -95,13 +98,13 @@ export function TemplatePicker({ registry, state, outputs, locale, onRun }: {
   return (
     <section className="sh-typegroup sh-templates" aria-label={t('Szablony', 'Templates')}>
       {rooms.length > 0
-        ? <Select label={t('Pomieszczenie', 'Room')} value={room} onChange={setRoom} options={rooms.map(x => ({ value: x.id, label: `${x.id} · ${x.name}` }))} />
+        ? <Select label={t('Pomieszczenie', 'Room')} value={room} onChange={setRoom} options={rooms.map(x => ({ value: x.id, label: `${x.code} · ${x.name}` }))} />
         : <p className="ds-hint">{t('Szablony pomieszczeń potrzebują rzutu z pomieszczeniami.', 'Room templates need a floor plan with rooms.')}</p>}
       {list.map(e => (
         <div key={e.typeId + e.template.id} className="sh-templates__row">
           <div className="ds-grow"><strong>{e.template.title[locale]}</strong><div className="ds-hint">{e.template.lead[locale]}</div></div>
           <Button size="sm" variant="primary" disabled={!r || !state} onClick={() => r && state && onRun(e, roomTemplateOptions(state, registry, r, locale))}>
-            {r ? t(`Utwórz dla ${r.id}`, `Create for ${r.id}`) : t('Utwórz', 'Create')}
+            {r ? t(`Utwórz dla ${r.code}`, `Create for ${r.code}`) : t('Utwórz', 'Create')}
           </Button>
         </div>
       ))}
