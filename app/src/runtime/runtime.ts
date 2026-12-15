@@ -22,7 +22,7 @@ import {
 } from '../commands/bus';
 import { checkConnect } from '../commands/core';
 import { checkRoute } from '../commands/route';
-import { diff } from '../commands/patch';
+import { applyPatches, diff } from '../commands/patch';
 import { MemoryDraftStore, replayDraft, type Draft, type DraftStore } from '../commands/drafts';
 import { applyCommand as busApply } from '../commands/bus';
 import { verifyDependsOn as verifyDeps, type DependsOnMismatch } from '../engine/verify';
@@ -235,6 +235,26 @@ export function upstreamConflict(oldBase: ProjectState, head: ProjectState, cs: 
   return undefined;
 }
 
+/** The part of a draft that is not in `head` yet (#912). The draft was made on `oldBase`; if replaying its revert and
+ *  first k changesets there gives exactly the head's definitions, those k were saved already: only the rest is
+ *  replayed. The longest such prefix wins; when none matches, the whole draft is replayed as before. */
+export function unsavedPart(draft: Draft, oldBase: ProjectState, head: ProjectState, ctx: BusContext): Draft {
+  const defs = (st: ProjectState) => JSON.stringify(Object.keys(st.components).sort().map(id => [id, !!st.components[id].component.lifecycle.deleted, st.components[id].parts]));
+  const target = defs(head);
+  let st: ProjectState = oldBase;
+  try { if (draft.revert?.length) st = applyPatches(oldBase, draft.revert); } catch { return draft; }
+  const states: string[] = [defs(st)];
+  for (const cs of draft.changesets) {
+    try { st = applyChangeset(st, cs, ctx).state; } catch { break; }
+    states.push(defs(st));
+  }
+  for (let k = states.length - 1; k >= 0; k--) {
+    if (k === 0 && !draft.revert?.length) break;   // nothing of the draft is in the head
+    if (states[k] === target) return { ...draft, revert: undefined, changesets: draft.changesets.slice(k) };
+  }
+  return draft;
+}
+
 const EMPTY_SNAPSHOT: RuntimeSnapshot = { workspaces: [], current: null, statuses: {}, outputs: {}, problems: [], undo: [], redo: [], dirty: false, loading: true, error: null };
 
 export function createRuntime(deps: RuntimeDeps): Runtime {
@@ -278,7 +298,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       current: o?.state ?? null,
       undo: o?.undo.map(a => a.changeset) ?? [],
       redo: o?.redo.map(a => a.changeset) ?? [],
-      dirty: !!o && (o.undo.length !== o.savedAt || o.state !== o.base || o.mid !== o.base),
+      dirty: !!o && (o.undo.length !== o.savedAt || o.state !== o.base || o.mid !== o.base || o.conflicted.length > 0),   // #910: never "Saved" while changes wait to be reconciled
       saved: o?.savedAt ?? 0,
     };
     listeners.forEach(l => l());
@@ -456,7 +476,11 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         // E07-F03-S02: on a moved head, commands touching elements changed upstream (old base → head) are conflicted
         let oldBase: ProjectState | undefined;
         if (draft.baseVersion !== head) { try { oldBase = deserializeState(id, await readWorkspaceFiles(draft.baseVersion, id)); } catch { oldBase = undefined; } }
-        const r = replayDraft(base, head, draft, bus, { touchedChanged: cs => (oldBase ? upstreamConflict(oldBase, base, cs, locale) : undefined) });
+        // #912: a draft whose first changesets are already in the head (saved, but the draft was not updated – the
+        // tab closed or storage failed right after the commit) must not apply them a second time
+        const live = oldBase ? unsavedPart(draft, oldBase, base, bus) : draft;
+        if (live !== draft) oldBase = base;   // the head is the draft's own saved prefix: nothing changed upstream of the rest
+        const r = replayDraft(base, head, live, bus, { touchedChanged: cs => (oldBase ? upstreamConflict(oldBase, base, cs, locale) : undefined) });
         state = r.state; mid = r.mid; undo = r.applied; conflicted = r.conflicted;
         if (r.conflicted.length) error = `${r.conflicted.length} unsaved change(s) no longer apply to the saved version: ${r.conflicted.map(c => c.changeset.label).join(', ')}`;
       }
@@ -876,7 +900,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       ...(opts.name ? { versionName: opts.name } : {}), ...(opts.auto ? { auto: true } : {}), ...(opts.restoredFrom ? { restoredFrom: opts.restoredFrom } : {}), components: touched.length ? touched : undefined, ...(impact ? { impact } : {}) });
     head = await store.commit(branch, o.baseCommit, files, body);
     if (open !== o) return { version: head };
-    o.baseCommit = head; o.baseFiles = after; o.base = state; o.conflicted = [];
+    // #910: the changes waiting to be reconciled were not in this commit – they stay (Keep mine / Take theirs)
+    o.baseCommit = head; o.baseFiles = after; o.base = state;
     if (o.state === snapState) { o.state = state; o.mid = state; o.savedAt = o.undo.length; }
     else {
       // edits / undos made while saving (per-part undo can remove a saved entry from the middle): the saved prefix is

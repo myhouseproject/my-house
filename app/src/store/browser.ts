@@ -1,17 +1,20 @@
 // BrowserStore: local-first ProjectStore + BlobStore over IndexedDB, with branch 'main' and version history.
 // House data stays on the device (owner decision 2026-12-01); export/import as a bundle moves it between devices.
 import type { BlobRef, BlobStore, CommitId } from './types';
-import { DEFAULT_DB, closeDb, done, idbDelete, idbGet, idbKeys, idbPut, idbRequest, openDb } from './idb';
+import { DEFAULT_DB, closeDb, done, idbDelete, idbGet, idbKeys, idbPut, idbRequest, openDb, withDb } from './idb';
 import { StoreConflictError, VersionedStore, type CommitRecord, type KvBackend, type StoredObject } from './versioned';
 import { sha256Hex } from './bytes';
 
 export class IdbKv implements KvBackend {
   constructor(private db: () => Promise<IDBDatabase>) {}
-  async getObject(id: string) { return idbGet<StoredObject>(await this.db(), 'objects', id); }
-  async getCommit(id: CommitId) { return idbGet<CommitRecord>(await this.db(), 'commits', id); }
-  async getRef(branch: string) { return idbGet<CommitId>(await this.db(), 'refs', branch); }
+  private run<T>(fn: (db: IDBDatabase) => Promise<T>) { return withDb(this.db, fn); }
+  async getObject(id: string) { return this.run(db => idbGet<StoredObject>(db, 'objects', id)); }
+  async getCommit(id: CommitId) { return this.run(db => idbGet<CommitRecord>(db, 'commits', id)); }
+  async getRef(branch: string) { return this.run(db => idbGet<CommitId>(db, 'refs', branch)); }
   async writeCommit(objects: Record<string, StoredObject>, commit: CommitRecord, expectRef: CommitId | undefined) {
-    const db = await this.db();
+    return this.run(db => this.write(db, objects, commit, expectRef));
+  }
+  private async write(db: IDBDatabase, objects: Record<string, StoredObject>, commit: CommitRecord, expectRef: CommitId | undefined) {
     const tx = db.transaction(['objects', 'commits', 'refs'], 'readwrite');
     const refs = tx.objectStore('refs');
     const current = await idbRequest(refs.get(commit.branch)) as CommitId | undefined;
@@ -59,11 +62,12 @@ export class BrowserBlobStore implements BlobStore {
 
   /** Load staged blobs from IndexedDB (call once at startup). */
   async load(): Promise<void> {
-    const db = await this.db();
-    for (const k of await idbKeys(db, 'blobs')) {
-      const s = await idbGet<StagedBlob>(db, 'blobs', k);
-      if (s) { this.mem.set(k, s.bytes); this.staged.set(k, s.ref); }
-    }
+    await withDb(() => this.db(), async db => {
+      for (const k of await idbKeys(db, 'blobs')) {
+        const s = await idbGet<StagedBlob>(db, 'blobs', k);
+        if (s) { this.mem.set(k, s.bytes); this.staged.set(k, s.ref); }
+      }
+    });
     this.emit();
   }
 
@@ -71,7 +75,7 @@ export class BrowserBlobStore implements BlobStore {
     const buf = new Uint8Array(await bytes.arrayBuffer());
     const ref: BlobRef = { sha256: await sha256Hex(buf), size: buf.length, mime: bytes.type || undefined, path };
     this.mem.set(path, bytes); this.staged.set(path, ref);
-    await idbPut(await this.db(), 'blobs', path, { bytes, ref } satisfies StagedBlob);
+    await withDb(() => this.db(), db => idbPut(db, 'blobs', path, { bytes, ref } satisfies StagedBlob));
     this.emit();
     return ref;
   }
@@ -104,8 +108,7 @@ export class BrowserBlobStore implements BlobStore {
   ref(path: string): BlobRef | undefined { return this.staged.get(path); }
 
   async clear(paths: string[]): Promise<void> {
-    const db = await this.db();
-    for (const p of paths) { this.staged.delete(p); await idbDelete(db, 'blobs', p); }
+    for (const p of paths) { this.staged.delete(p); await withDb(() => this.db(), db => idbDelete(db, 'blobs', p)); }
     this.emit();
   }
 }

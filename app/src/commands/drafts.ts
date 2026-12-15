@@ -3,7 +3,7 @@
 // on the new head and the ones that no longer apply are kept aside as conflicted (never silently dropped).
 import type { Changeset, Patch, ProjectState, WorkspaceId } from '../core/model';
 import type { CommitId } from '../store/types';
-import { DEFAULT_DB, idbDelete, idbGet, idbPut, openDb } from '../store/idb';
+import { DEFAULT_DB, idbDelete, idbGet, idbPut, openDb, withDb } from '../store/idb';
 import { applyChangeset, type Applied, type BusContext } from './bus';
 import { applyPatches } from './patch';
 
@@ -37,9 +37,10 @@ export class MemoryDraftStore implements DraftStore {
 export class IdbDraftStore implements DraftStore {
   constructor(private opts: { dbName?: string; factory?: IDBFactory } = {}) {}
   private db() { return openDb(this.opts.dbName ?? DEFAULT_DB, this.opts.factory); }
-  async load(ws: string, branch: string) { return idbGet<Draft>(await this.db(), 'drafts', key(ws, branch)); }
-  async save(d: Draft) { await idbPut(await this.db(), 'drafts', key(d.workspace, d.branch), d); }
-  async clear(ws: string, branch: string) { await idbDelete(await this.db(), 'drafts', key(ws, branch)); }
+  // a connection the browser closed is reopened once (#911)
+  async load(ws: string, branch: string) { return withDb(() => this.db(), db => idbGet<Draft>(db, 'drafts', key(ws, branch))); }
+  async save(d: Draft) { await withDb(() => this.db(), db => idbPut(db, 'drafts', key(d.workspace, d.branch), d)); }
+  async clear(ws: string, branch: string) { await withDb(() => this.db(), db => idbDelete(db, 'drafts', key(ws, branch))); }
 }
 
 export interface ReplayResult {
