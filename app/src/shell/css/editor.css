@@ -38,6 +38,7 @@
 .sh-conflict { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .sh-conflict p { margin: 0; }
 .sh-conflict__actions { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.sh-conflict__all { display: flex; gap: 6px; justify-content: flex-end; margin-bottom: 8px; }
 .sh-io__shadow { flex-basis: 100%; font-size: 12px; color: var(--warning-fg); }
 
 /* ---- R2 options A/B/C switcher (E08-F03-S01) ---- */

@@ -32,6 +32,9 @@ export interface EditModeState {
   dialog: ReactNode;
   /** Switch to Edit (undefined while editing or when the item has no modes) – Ctrl K. */
   enter?: () => void;
+  /** Leave this item for another one: unsaved edits get the Save / Don't save question first, then the session
+   *  ends and `next` runs (#895: an item created on the way out is never part of this item's session). */
+  leaveThen(next: () => void): void;
 }
 
 export function useEditMode({ ws, id, name, enabled, startsEmpty, report }: EditModeOptions): EditModeState {
@@ -95,7 +98,12 @@ export function useEditMode({ ws, id, name, enabled, startsEmpty, report }: Edit
       if (!hasUnsaved(runtime)) return true;
       const r = parseRoute(to).route;
       if (r.page === 'component' && r.ws === ws && r.id === id) return true;   // same item, other view state
-      setPending(() => () => navigate(to));
+      // #866: an item added in this session and then dropped by "Don't save" no longer exists; stay on this item
+      // instead of opening a dead link
+      setPending(() => () => {
+        if (r.page === 'component' && r.ws === ws && !runtime.getSnapshot().current?.components[r.id]) return;
+        navigate(to);
+      });
       return false;
     };
     return () => { editMode.saveHandler = null; editMode.leaveGuard = null; };
@@ -124,5 +132,6 @@ export function useEditMode({ ws, id, name, enabled, startsEmpty, report }: Edit
       <p>{t('edm.unsavedBody', { name })}</p>
     </Dialog>
   );
-  return { editing, actions, dialog, enter: enabled && !editing ? enter : undefined };
+  const leaveThen = (next: () => void) => askThen(() => { if (editMode.isEditing(ws, id)) editMode.end(); next(); });
+  return { editing, actions, dialog, enter: enabled && !editing ? enter : undefined, leaveThen };
 }

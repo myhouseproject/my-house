@@ -445,7 +445,7 @@ export const connectorSources = (connectors: { target: { port: string }; source:
 export const table = (def: SchedulePart, inputs: ResolvedInputs, connectors: { port: string; component: string }[] = []): Table => schedule(def, inputs, connectors).table;
 
 export const outputs: Record<string, OutputDef> = {
-  table: { dependsOn: { parts: [SCHEDULE], inputs: ['semantic', 'rooms', 'finishes', 'products', 'quantities', 'placements', 'points'] }, compute: (_ctx, parts, inputs) => table(readPart<SchedulePart>(parts, SCHEDULE), inputs) },
+  table: { dependsOn: { parts: [SCHEDULE], inputs: ['semantic', 'rooms', 'finishes', 'products', 'quantities', 'placements', 'points', 'budget'] }, compute: (_ctx, parts, inputs) => table(readPart<SchedulePart>(parts, SCHEDULE), inputs) },
   // rows whose URN names no component (virtual finish/tile rows) get their 'Edit at source' target in the editor (connectors)
 };
 
