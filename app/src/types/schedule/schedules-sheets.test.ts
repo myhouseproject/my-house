@@ -7,7 +7,7 @@ import { AUTHORED, twoStoreys } from '../../kernel/building/fixtures';
 import { semanticEx } from '../../kernel/semantic/semantic';
 import { applyCommand, type Json } from '../../sdk';
 import schedule from './index';
-import { checks, schedule as run } from './compute';
+import { checks, displayNames, schedule as run } from './compute';
 import { emptySchedule, type SchedulePart } from './model';
 import { nameForTemplate } from './naming';
 import semantic from './fixture-semantic.json';
@@ -90,5 +90,18 @@ describe('a schedule with no rows is flagged (OUT-SCHED-011)', () => {
     const plan = (id: string, level: string) => ({ connectorId: id, payload: { rooms: [{ urn: `w/${id}#R01`, id: 'R01', number: 1, name: `Room ${id}`, level, levelName: level, area_m2: 10, perimeter_mm: 13000, clearHeight_mm: 2600, openings: [], status: 'project' }] } });
     const t = run(emptySchedule(), { rooms: [plan('ground', 'L0'), plan('first', 'L1')] }).table;
     expect(t.rows).toHaveLength(2);
+  });
+});
+
+describe('renumbered rooms in schedules (#856)', () => {
+  it('a room created as R01 and renumbered to 7 reads R07 in the room schedule and "R07 Bathroom" where other tables name it', () => {
+    const renumbered = { ...tables, Rooms: tables.Rooms.map((r, i) => (i === 0 ? { ...r, id: 'R01', number: 7, name: 'Bathroom' } : r)) };
+    const urn = String(renumbered.Rooms[0].urn);
+    const t = run(withTemplate('rooms'), { semantic: [{ connectorId: 'c', payload: { tables: renumbered, relationships: [], measures: [] } }] }).table;
+    const row = t.rows.find(r => r.cells.name === 'Bathroom')!;
+    expect(row.cells.room).toBe('R07');
+    expect(t.rows.some(r => r.cells.room === 'R01')).toBe(false);
+    // other tables (finishes, shopping, surfaces) name the room by its urn: "R07 Bathroom"
+    expect(displayNames(renumbered).cell('room', urn, {}, 'Surfaces')).toBe('R07 Bathroom');
   });
 });

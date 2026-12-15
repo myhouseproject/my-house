@@ -157,3 +157,25 @@ describe('finishes schedule page (all finish kinds)', () => {
     expect(svg).toContain('Legenda');
   });
 });
+
+describe('room number on tiler sheets (OUT-SHEET-016, #837)', () => {
+  const renumbered = () => {
+    const inputs = fixtureInputs();
+    const set = inputs.surfaces![0].payload as { surfaces: { room: string }[] };
+    // the room was created as R03 and renumbered to 7: SurfaceSet@1.4 carries the code the plan shows
+    return { ...inputs, surfaces: [{ connectorId: 'c-surfaces', payload: { ...set, surfaces: set.surfaces.map(f => ({ ...f, roomCode: 'R07', roomName: 'Bathroom' })) } }] };
+  };
+  it('titles the room by its number and name, while sheet ids keep the stable id', () => {
+    const planned = planSheets(fixturePart(), sourcesOf(renumbered()));
+    const tiler = planned.filter(p => p.kind.startsWith('tiler'));
+    expect(tiler.length).toBeGreaterThan(2);
+    for (const p of tiler) { expect(p.title.startsWith('R07 Bathroom – ')).toBe(true); expect(p.id.startsWith('T-R03-')).toBe(true); }
+    const pages = renderAll(fixturePart(), sourcesOf(renumbered()), ctx);
+    const text = JSON.stringify(pages);
+    expect(text).toContain('R07 Bathroom');
+  });
+  it('an older SurfaceSet without code or name falls back to the id in the URN', () => {
+    const planned = planSheets(fixturePart(), sourcesOf(fixtureInputs()));
+    expect(planned.find(p => p.id === 'T-R03-overview')!.title.startsWith('R03 – ')).toBe(true);
+  });
+});
