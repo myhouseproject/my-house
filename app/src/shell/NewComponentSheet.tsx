@@ -158,14 +158,15 @@ export function NewComponentSheet() {
         else toast({ text: `${t('new.notConnected')} ${connectReason(chk, locale)}`.trim(), tone: 'danger' });
       }
       // "Build new" (#751): the item that provides the input is created, linked, and opened with the way back
-      let builder: ComponentId | undefined;
+      let builder: ComponentId | undefined;   // the first one built is opened; each "Build new" pick gets its own provider
       for (const p of plugin.manifest.ports.inputs) {
-        if (choice[p.name] !== BUILD_NEW || builder) continue;
+        if (choice[p.name] !== BUILD_NEW) continue;
         const b = builderFor(registry, p.contract); if (!b) continue;
         const bpl = registry.get(b.type)!;
         const bname = t('first.builtFor', { type: L(bpl.manifest.name), item: name.trim() });
-        builder = runtime.createComponent({ type: b.type, name: bname, folder: folder || undefined });
-        const req = { target: { component: id, port: p.name }, source: { component: builder, port: b.port } };
+        const made = runtime.createComponent({ type: b.type, name: bname, folder: folder || undefined });
+        builder ??= made;
+        const req = { target: { component: id, port: p.name }, source: { component: made, port: b.port } };
         if (runtime.canConnect(req).ok) runtime.connect(req);
       }
       rememberRecentItem(type);
