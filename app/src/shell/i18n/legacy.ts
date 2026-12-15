@@ -256,7 +256,7 @@ export const LEGACY = {
   'set.ds': ['System projektowy', 'Design system'],
   'set.dsLead': ['Galeria kontrolek zohelo ze stanami – do przeglądu wyglądu.', 'Gallery of zohelo components with states – for visual review.'],
   'set.data': ['Dane na tym urządzeniu', 'Data on this device'],
-  'set.dataLead': ['Projekt jest przechowywany lokalnie w przeglądarce. Eksportuj pakiet, aby mieć kopię.', 'The workspace is stored locally in the browser. Export a bundle to keep a copy.'],
+  'set.dataLead': ['Obszary robocze są przechowywane lokalnie w przeglądarce. Eksportuj otwarty obszar roboczy, aby mieć jego kopię – plik zawiera tylko ten obszar.', 'Workspaces are stored locally in this browser. Export the open workspace to keep a copy of it – the file holds that workspace only.'],
   'help.lead': ['Pomoc kontekstowa pojawi się tutaj. Skróty: Ctrl K – szukaj, Ctrl Z / Ctrl Shift Z – cofnij / ponów, Ctrl S – zapisz wersję.', 'Context help will appear here. Shortcuts: Ctrl K – search, Ctrl Z / Ctrl Shift Z – undo / redo, Ctrl S – save version.'],
   'asst.lead': ['Asystent będzie proponował zmiany jako diff z podglądem wpływu. Nigdy nie zapisze niczego sam.', 'The assistant will propose changes as a diff with impact preview. It never commits on its own.'],
   'start.title': ['Zacznij od', 'Start from'],

@@ -219,12 +219,13 @@ export function bundleFileName(projectName: string | undefined, date = new Date(
   return `${base} ${date.toISOString().slice(0, 10)}.myhouse.json`;
 }
 
-export async function downloadBundle(runtime: { exportBundle(): Promise<Blob>; getSnapshot?: () => { current: { workspace: { name: string } } | null; workspaces: readonly unknown[] } }) {
-  const blob = await runtime.exportBundle();
+/** Download the OPEN workspace as .myhouse.json (#857: never the other workspaces of this browser). */
+export async function downloadBundle(runtime: { exportBundle(opts?: { workspace?: string }): Promise<Blob>; getSnapshot(): { current: { workspace: { id: string; name: string } } | null } }) {
+  const cur = runtime.getSnapshot().current;
+  if (!cur) throw new Error('Open a workspace to export it.');
+  const blob = await runtime.exportBundle({ workspace: cur.workspace.id });
   const a = document.createElement('a');
-  // the bundle holds every project in this browser: it carries a project's name only when that is the only one
-  const snap = runtime.getSnapshot?.();
-  a.href = URL.createObjectURL(blob); a.download = bundleFileName(snap && snap.workspaces.length === 1 ? snap.current?.workspace.name : undefined);
+  a.href = URL.createObjectURL(blob); a.download = bundleFileName(cur.workspace.name);
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }

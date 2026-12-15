@@ -396,9 +396,9 @@ export function createFakeRuntime(registry: TypeRegistry, opts: FakeRuntimeOptio
       return { version: v.id };
     },
     async history(limit = 50) { return [...(currentId ? versions[currentId] ?? [] : [])].reverse().slice(0, limit); },
-    async exportBundle() {
+    async exportBundle(opts?: { workspace?: string }) {
       const files: Record<string, string> = {};
-      for (const [id, p] of Object.entries(projects)) files[`workspaces/${id}/project.json`] = JSON.stringify(p);
+      for (const [id, p] of Object.entries(projects)) if (!opts?.workspace || opts.workspace === id) files[`workspaces/${id}/project.json`] = JSON.stringify(p);
       return new Blob([JSON.stringify({ format: 'myhouse.bundle/1', exportedAt: iso(), files, blobs: {} }, null, 2)], { type: 'application/json' });
     },
     async importBundle(file) {

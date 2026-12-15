@@ -16,7 +16,7 @@ import { BlobManifestSchema, SLUG, WorkspaceSchema, type BlobManifest } from '..
 import { parseYaml, toCanonicalYaml } from '../store/yaml';
 import { sha256Hex } from '../store/bytes';
 import { canReadBinary } from '../store/versioned';
-import { exportBundle as exportStoreBundle, importBundle as importStoreBundle, parseBundle, stringifyBundle } from '../store/bundle';
+import { exportBundle as exportStoreBundle, importBundle as importStoreBundle, parseBundle, stringifyBundle, workspaceBundle } from '../store/bundle';
 import {
   applyChangeset, applyCommand, createEnvelopes, describeCommand, undoApplied, type Applied, type BusContext, type CommandInput,
 } from '../commands/bus';
@@ -885,8 +885,10 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     return { version: head };
   }
 
-  async function exportBundle(): Promise<Blob> {
-    const b = await exportStoreBundle(store, await store.head(branch), clock());
+  async function exportBundle(opts: { workspace?: string } = {}): Promise<Blob> {
+    const all = await exportStoreBundle(store, await store.head(branch), clock());
+    // #857: exporting a workspace carries that workspace only – never the other workspaces in this browser
+    const b = opts.workspace ? workspaceBundle(all, opts.workspace) : all;
     // LIB-SRC-007: files whose licence forbids sharing stay behind, as in a catalog export
     const { bundle } = await (await import('./transfer')).shareableBundle(b, registry);   // lazy: off the boot chunk
     return new Blob([stringifyBundle(bundle)], { type: 'application/json' });

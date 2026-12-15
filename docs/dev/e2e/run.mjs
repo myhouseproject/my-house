@@ -308,6 +308,23 @@ const FLOWS = {
     return { ws, item, built };
   },
 
+  // #857 privacy: exporting one workspace never carries the other workspaces of this browser
+  async 'export-one'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'export is computer work' };
+    const other = await startTemplate(page, base, 'blank-plot', undefined, { stay: true });
+    const ws = await startTemplate(page, base, 'one-room', undefined, { stay: true });
+    if (other === ws) throw new Error('the two task flows landed in one workspace');
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-testid="proj-export"]', { timeout: 15000 });
+    await page.evaluate(() => { const o = URL.createObjectURL; window.__exp = []; URL.createObjectURL = b => { b.text().then(t => window.__exp.push(t)); return o.call(URL, b); }; });
+    await page.click('[data-testid="proj-export"]');
+    await page.waitForFunction(() => (window.__exp ?? []).length > 0, { timeout: 15000 });
+    const b = JSON.parse(await page.evaluate(() => window.__exp[0]));
+    const wss = [...new Set(Object.keys(b.files).filter(p => p.startsWith('workspaces/')).map(p => p.split('/')[1]))];
+    if (wss.length !== 1 || wss[0] !== ws) throw new Error(`the export holds ${wss.join(', ')} instead of only ${ws}`);
+    return { ws, files: Object.keys(b.files).length };
+  },
+
   async 'join-other-house'(page, base, vp) {
     if (vp === 'phone') return { skipped: 'joining a room is computer work' };
     // the house: a one-room project with its walls drawn and a room placed on them

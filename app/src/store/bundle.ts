@@ -6,7 +6,9 @@ import { BundleSchema, BlobManifestSchema } from './schema';
 import { BLOB_MANIFEST, isBlobPath, WS_PREFIX } from './layout';
 import { canReadBinary, checkPath } from './versioned';
 import { fromBase64, mimeOf, toBase64 } from './bytes';
-import { parseYaml } from './yaml';
+import { parseYaml, toCanonicalYaml } from './yaml';
+
+const MANIFEST_HEADER = 'my-house blob manifest (myhouse.blobs/1) – canonical file written by the app.';
 
 export const BUNDLE_EXT = '.myhouse.json';
 
@@ -52,6 +54,26 @@ export function parseBundle(text: string): ProjectBundle {
   for (const p of Object.keys(b.files)) if (isBlobPath(p)) throw new Error(`Bundle: ${p} must be in blobs, not files`);
   for (const p of Object.keys(b.blobs)) if (!isBlobPath(p)) throw new Error(`Bundle: binary ${p} must live under blobs/`);
   return b;
+}
+
+/** ONE workspace out of a full bundle (#857: an export never carries the other workspaces of this browser): the files
+ *  under that workspace, only the binary files those files refer to, and the blob manifest cut down to them. */
+export function workspaceBundle(all: ProjectBundle, ws: string): ProjectBundle {
+  const dir = `${WS_PREFIX}${ws}/`;
+  const files: Record<string, string> = {};
+  for (const [p, text] of Object.entries(all.files)) if (p.startsWith(dir)) files[p] = text;
+  if (!files[`${dir}workspace.yaml`]) throw new Error(`Workspace ${ws} is not in this store`);
+  const used = new Set<string>();
+  for (const text of Object.values(files)) for (const m of text.match(/blobs\/[0-9a-f]{64}/g) ?? []) used.add(m);
+  const blobs = Object.fromEntries(Object.entries(all.blobs).filter(([p]) => used.has(p)));
+  if (all.files[BLOB_MANIFEST]) {
+    const m = BlobManifestSchema.parse(parseYaml(all.files[BLOB_MANIFEST]));
+    const keep = m.blobs.filter(b => used.has(b.path));
+    const paths = new Set(keep.map(b => b.path));
+    const sources = Object.fromEntries(Object.entries(m.sources).filter(([, v]) => !!v.path && paths.has(v.path)));
+    if (keep.length) files[BLOB_MANIFEST] = toCanonicalYaml({ ...m, blobs: keep, sources }, { header: MANIFEST_HEADER });
+  }
+  return sortBundle({ format: all.format, exportedAt: all.exportedAt, files, blobs });
 }
 
 export const bundleWorkspaces = (b: ProjectBundle) =>

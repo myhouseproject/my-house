@@ -21,7 +21,7 @@ export function NotFoundPage() {
 }
 
 export function SettingsPage({ section }: { section?: string }) {
-  const { t, locale, prefs, prefsState, navigate, runtime } = useShell();
+  const { t, locale, prefs, prefsState, navigate, runtime, snap } = useShell();
   const toast = useToast();
   // Developer tools (design system gallery, developer mode) are not user settings: a Developer tab, shown in Pro, in
   // developer mode or in a development build only
@@ -47,7 +47,7 @@ export function SettingsPage({ section }: { section?: string }) {
         <section className="ds-card sh-section">
           <h2 className="ds-h3">{t('set.data')}</h2>
           <p className="ds-hint" style={{ margin: 0 }}>{t('set.dataLead')}</p>
-          <div><Button icon={I.download} onClick={() => void downloadBundle(runtime).then(() => toast({ text: t('wsp.exported') }))}>{t('wsp.export')}</Button></div>
+          <div><Button icon={I.download} disabled={!snap.current} onClick={() => void downloadBundle(runtime).then(() => toast({ text: t('wsp.exported') }), e => toast({ text: (e as Error).message, tone: 'danger' }))}>{t('wsp.export')}</Button></div>
         </section>
       </>}
       {tab === 'ds' && <>
