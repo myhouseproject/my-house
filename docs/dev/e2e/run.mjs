@@ -1393,6 +1393,24 @@ FLOWS['plan-keyboard'] = async (page, base, vp) => {
   return { ws, walls, room: roomId, canvasRenders: steps };
 };
 
+// #890: Delete removes the selected wall – picked on the drawing, and picked in the List (focus stays on the row)
+FLOWS['wall-delete'] = async (page, base, vp) => {
+  if (vp === 'phone') return { skipped: 'deleting by keyboard is a desktop flow' };
+  const { ws } = await drawRoom(page, base);
+  const walls = () => countOf(page, 'fp-count-walls');
+  const w0 = await walls();
+  await page.click('[data-testid="pane-list"]'); await sleep(300);
+  const row = () => page.$('[data-testid="editor-pane"] [data-testid^="fp-row-"]:not([data-testid^="fp-row-R"])');
+  await (await row()).focus(); await page.keyboard.press('Enter'); await sleep(300);
+  await page.keyboard.press('Delete'); await sleep(900);
+  const fromList = await walls();
+  await page.focus('[data-canvas-focus]'); await page.keyboard.press('Escape');
+  await (await row()).focus(); await page.keyboard.press('Enter'); await sleep(300);
+  await page.focus('[data-canvas-focus]'); await page.keyboard.press('Delete'); await sleep(900);
+  const fromCanvas = await walls();
+  if (fromList !== w0 - 1 || fromCanvas !== w0 - 2) throw new Error(`Delete did not remove the selected wall: ${w0} walls → ${fromList} (List focused) → ${fromCanvas} (drawing focused)`);
+  return { ws, walls: [w0, fromList, fromCanvas] };
+};
 // #907: with a wall selected, the arrows nudge it 10 mm per press (the status hint promises it), and a clicked room
 // dimension takes a typed value
 FLOWS['wall-nudge'] = async (page, base, vp) => {

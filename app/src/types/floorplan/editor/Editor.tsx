@@ -784,7 +784,8 @@ export default function FloorplanEditor(props: EditorProps) {
     objectToolbar: !busy && !pending ? obj.toolbar : null,
     panes: {
       props: { subtitle: propsSubtitle({ sol, selection, tool: propsInput.tool }), render: ctx => <div className="mh-editor fp-props"><PlanProps {...propsInput} mode={ctx.mode} readOnly={readOnly || ctx.readOnly} /></div> },
-      list: { subtitle: 'Everything on the plan', render: () => <PlanList sol={base} locale={locale} selected={one} onSelect={id => { select([id]); requestAnimationFrame(() => fitIds([id])); }} onDraw={readOnly ? undefined : () => activate('wall')} /> },
+      list: { subtitle: 'Everything on the plan', render: () => <PlanList sol={base} locale={locale} selected={one} onSelect={id => { select([id]); requestAnimationFrame(() => fitIds([id])); }}
+        onDelete={readOnly ? undefined : id => { const ids = selRef.current.includes(id) ? selRef.current : [id]; emit({ type: 'floorplan.deleteElements', payload: { ids } }); }} onDraw={readOnly ? undefined : () => activate('wall')} /> },
       catalog: { subtitle: 'Ready windows, doors and wall types', render: () => <PlanCatalog wallTypes={wallTypes} locale={locale} readOnly={readOnly}
         selected={toolId === 'opening' ? `opening:${opts.opening.id}` : toolId === 'wall' && typeChosen.current ? `wall:${opts.wallType.id}` : null}
         onPick={p => {
