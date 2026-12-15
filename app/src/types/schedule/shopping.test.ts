@@ -98,3 +98,17 @@ describe('LIB-CAT-010: order list names own products', () => {
     expect(shoppingRows([own as never], [], products)[0]).toMatchObject({ product: 'New product' });
   });
 });
+
+describe('#873: a line left out of the estimate is left out of the shopping list', () => {
+  it('the estimate (Budget@1.2 excluded) drops the line; without it the list is unchanged', () => {
+    const def = { ...emptySchedule(), template: 'shopping' as const, hidden: [], groupBy: [] };
+    const base = { quantities: one('q', q), placements: one('p', { placements: located.filter(l => l.urn.includes('/f#')) }), products: one('pr', { products }) };
+    const all = schedule(def, base as never).table;
+    expect(all.rows.some(r => r.cells.item === 'Krzesło')).toBe(true);
+    expect(all.totals?.cost).toBe(2700);
+    const left = schedule(def, { ...base, budget: one('b', { lines: [], totals: { net: 0, currency: 'PLN' }, excluded: ['f#furn.chair'] }) } as never).table;
+    expect(left.rows.some(r => r.cells.item === 'Krzesło')).toBe(false);
+    expect(left.rows.some(r => r.cells.item === 'Szynoprzewód')).toBe(true);
+    expect(left.totals?.cost ?? 0).toBe(0);
+  });
+});

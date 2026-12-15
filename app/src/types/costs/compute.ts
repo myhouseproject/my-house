@@ -117,6 +117,7 @@ export const outputs: Record<string, OutputDef> = {
       lines: priced.map(r => ({ id: r.key, quantityRef: r.key, price: { amount: r.price!, unit: r.unit, currency: 'PLN' as const }, source: r.from, total: r.total,
         vatRate: r.vatRate, vat: r.vat, ...(r.stage ? { stage: r.stage } : {}), status: r.status ?? 'project' })),
       totals: { net: e.net, vat: e.vat, gross: e.gross, currency: 'PLN' as const }, status: weakest(priced.map(r => r.status)) ?? 'derived',
+      ...(e.rows.some(r => r.excluded) ? { excluded: e.rows.filter(r => r.excluded).map(r => r.key) } : {}),   // Budget@1.2 (#873)
     };
   } },
   table: { dependsOn: deps, compute: (_c, parts, inputs) => {

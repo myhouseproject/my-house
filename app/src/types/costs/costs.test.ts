@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand } from '../../sdk';
-import { estimate } from './compute';
+import { estimate, outputs } from './compute';
 import { costsPart, fixtureInputs, semanticFixture } from './fixtures';
 import { type CostsPart, PART, emptyPart } from './model';
 import { csvReport, drawingBasis, staleLines, toCsv } from './editor';
@@ -147,5 +147,15 @@ describe('LIB-CAT-010: own products show a name', () => {
     const e = estimate(costsPart(), inputs);
     expect(e.rows.find(r => r.key === 'tiles#N1')!.product).toBe('New product');
     expect(e.rows.some(r => r.product === 'Grey tile 60×60')).toBe(true);
+  });
+});
+
+describe('#873: Budget@1.2 names the lines left out', () => {
+  it('lists the left-out quantity lines as <component>#<line id>, and nothing when none is left out', () => {
+    const run = (part: CostsPart) => outputs.budget.compute(undefined as never, { [PART]: part } as never, fixtureInputs()) as { excluded?: string[]; lines: { id: string }[] };
+    const b = run({ ...costsPart(), excluded: ['kitchen#U1'] });
+    expect(b.excluded).toEqual(['kitchen#U1']);
+    expect(b.lines.some(l => l.id === 'kitchen#U1')).toBe(false);
+    expect(run(costsPart()).excluded).toBeUndefined();
   });
 });
