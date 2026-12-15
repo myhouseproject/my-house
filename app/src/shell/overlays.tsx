@@ -219,12 +219,14 @@ export function bundleFileName(projectName: string | undefined, date = new Date(
   return `${base} ${date.toISOString().slice(0, 10)}.myhouse.json`;
 }
 
-export async function downloadBundle(runtime: { exportBundle(): Promise<Blob>; getSnapshot?: () => { current: { workspace: { name: string } } | null; workspaces: readonly unknown[] } }) {
-  const blob = await runtime.exportBundle();
+/** Download a .myhouse.json. By default the OPEN workspace only (#857: never the other workspaces in this browser);
+ *  `all` is the full backup of this device (Settings › Data). */
+export async function downloadBundle(runtime: { exportBundle(opts?: { workspace?: string }): Promise<Blob>; getSnapshot?: () => { current: { workspace: { id: string; name: string } } | null } }, scope: 'workspace' | 'all' = 'workspace') {
+  const cur = runtime.getSnapshot?.().current;
+  if (scope === 'workspace' && !cur) throw new Error('Open a workspace to export it.');
+  const blob = await runtime.exportBundle(scope === 'workspace' ? { workspace: cur!.workspace.id } : {});
   const a = document.createElement('a');
-  // the bundle holds every project in this browser: it carries a project's name only when that is the only one
-  const snap = runtime.getSnapshot?.();
-  a.href = URL.createObjectURL(blob); a.download = bundleFileName(snap && snap.workspaces.length === 1 ? snap.current?.workspace.name : undefined);
+  a.href = URL.createObjectURL(blob); a.download = bundleFileName(scope === 'workspace' ? cur!.workspace.name : undefined);
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }

@@ -901,15 +901,20 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     return { version: head };
   }
 
-  async function exportBundle(): Promise<Blob> {
-    const b = await exportStoreBundle(store, await store.head(branch), clock());
+  async function exportBundle(opts: { workspace?: WorkspaceId } = {}): Promise<Blob> {
+    const all = await exportStoreBundle(store, await store.head(branch), clock());
+    const tr = await import('./transfer');   // lazy: off the boot chunk
+    // #857: a workspace's export holds that workspace only (no other workspace, no other workspace's files)
+    const b = opts.workspace ? tr.workspaceBundle(all, [opts.workspace]) : all;
     // LIB-SRC-007: files whose licence forbids sharing stay behind, as in a catalog export
-    const { bundle } = await (await import('./transfer')).shareableBundle(b, registry);   // lazy: off the boot chunk
+    const { bundle } = await tr.shareableBundle(b, registry);
     return new Blob([stringifyBundle(bundle)], { type: 'application/json' });
   }
 
-  async function importBundle(file: File): Promise<{ workspaces: string[] }> {
-    const bundle = parseBundle(await file.text());
+  async function importBundle(file: File, opts: { workspaces?: string[] } = {}): Promise<{ workspaces: string[] }> {
+    const all = parseBundle(await file.text());
+    // #857: a file with several workspaces imports only the ones the user picked
+    const bundle = opts.workspaces ? (await import('./transfer')).workspaceBundle(all, opts.workspaces) : all;
     const r = await importStoreBundle(store, branch, bundle, { message: `Import ${file.name || 'bundle'}` });
     await listWorkspaces();
     if (open && r.workspaces.includes(open.ws)) await openWorkspace(open.ws);

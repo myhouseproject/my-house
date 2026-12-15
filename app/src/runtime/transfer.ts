@@ -18,6 +18,22 @@ const MANIFEST_HEADER = 'my-house blob manifest (myhouse.blobs/1) – canonical 
 const BLOB_REF = /blobs\/[0-9a-f]{64}/g;
 const refsIn = (texts: Iterable<string>) => { const s = new Set<string>(); for (const t of texts) for (const m of t.match(BLOB_REF) ?? []) s.add(m); return s; };
 
+/** Only the given workspaces of a bundle (#857): their files, their named versions, the files (blobs) their texts
+ *  refer to and those files' manifest entries. Nothing of any other workspace – and no other workspace's files – goes. */
+export function workspaceBundle(b: ProjectBundle, ids: readonly string[]): ProjectBundle {
+  const keep = (p: string) => ids.some(ws => p.startsWith(workspaceDir(ws)) || p === `versions/${ws}.yaml`);
+  const files: Record<string, string> = Object.fromEntries(Object.entries(b.files).filter(([p]) => keep(p)));
+  for (const ws of ids) if (!files[`${workspaceDir(ws)}workspace.yaml`]) throw new Error(`Workspace ${ws} is not in this file.`);
+  const used = refsIn(Object.values(files));
+  const blobs = Object.fromEntries(Object.entries(b.blobs).filter(([p]) => used.has(p)));
+  if (b.files[BLOB_MANIFEST] && used.size) {
+    const m = BlobManifestSchema.parse(parseYaml(b.files[BLOB_MANIFEST]));
+    const src = Object.fromEntries(Object.entries(m.sources).filter(([k, v]) => used.has(k) || (!!v.path && used.has(v.path))));
+    files[BLOB_MANIFEST] = toCanonicalYaml({ ...m, blobs: m.blobs.filter(x => used.has(x.path)), sources: src }, { header: MANIFEST_HEADER });
+  }
+  return { ...b, files, blobs };
+}
+
 export async function shareableBundle(b: ProjectBundle, registry: TypeRegistry): Promise<{ bundle: ProjectBundle; withheld: number }> {
   const files = { ...b.files }, rewritten = new Set<string>();
   let withheld = 0;
