@@ -34,14 +34,15 @@ export interface ProductRec extends ProductInfo { name: string; color: string; s
   module?: { width_mm: number; gap_mm: number; length_mm: number; battens_mm?: number }; board_mm?: [number, number]; match?: 'straight' | 'offset' | 'random' }
 
 const shortName = (urn: string) => urn.split('#').pop() ?? urn;
-/** "R04.F" → "Floor", "R04.S1" → "Wall S1" (acceptance-5: no raw ids as names); when several rooms, the room's own
- *  name in front ("Kitchen · Wall S1", INT-FIN-008), or "Room 4 · …" for a room the user has not named. */
+/** "R04.F" → "Floor", "R04.S1" → "Wall S1" (acceptance-5: no raw ids as names); a named room's name always in front
+ *  ("Kitchen · Wall S1", INT-FIN-008 / #928), and "Room 4 · …" for an unnamed room when several rooms are listed. */
 export function surfaceName(urn: string, kind: string, withRoom: boolean, roomName?: string): string {
   const [room, mark = ''] = shortName(urn).split('.');
   const word = ({ floor: 'Floor', wall: 'Wall', ceiling: 'Ceiling', reveal: 'Reveal' } as Record<string, string>)[kind] ?? kind;
   const own = kind === 'wall' || kind === 'reveal' ? `${word} ${mark}`.trim() : word;
   const n = room.match(/^R0*(\d+)$/)?.[1];
-  return withRoom ? `${roomName?.trim() || (n ? `Room ${n}` : room)} · ${own}` : own;
+  const named = roomName?.trim();
+  return named ? `${named} · ${own}` : withRoom ? `${n ? `Room ${n}` : room} · ${own}` : own;
 }
 
 /** Surfaces the component works on: the connected SurfaceSet (optionally filtered to one room) + free-form ones. */
