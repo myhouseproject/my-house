@@ -17,6 +17,8 @@ export interface RibbonV2Props {
   trailing?: ChromeCommand[];
   /** View / Edit mode buttons, right end of the tab row (Power BI's Edit / Save / Reading view). */
   actions?: ReactNode;
+  /** View-mode switcher of Building, Installations and Interior design items (#824), after the tabs. */
+  views?: ReactNode;
   locale: Locale;
   undo: { run(): void; reason?: string };
   redo: { run(): void; reason?: string };
@@ -48,7 +50,7 @@ const subscribe = (f: () => void) => {
   return () => { subs.delete(f); if (!subs.size && typeof removeEventListener === 'function') removeEventListener('keydown', onCtrlF1); };
 };
 
-export function RibbonV2({ tabs, activeTab, onTab, trailing, actions, locale, undo, redo, labels }: RibbonV2Props) {
+export function RibbonV2({ tabs, activeTab, onTab, trailing, actions, views, locale, undo, redo, labels }: RibbonV2Props) {
   const uid = useId();
   // Office's "Collapse the ribbon" (Ctrl F1): only the tab row stays; a click on a tab brings the commands back
   const collapsed = useSyncExternalStore(subscribe, () => collapsedNow, () => false);
@@ -92,6 +94,7 @@ export function RibbonV2({ tabs, activeTab, onTab, trailing, actions, locale, un
             ))}
           </div>
         )}
+        {views}
         <span className="ds-grow" />
         {actions && <div className="ev2-modes" data-testid="item-mode">{actions}</div>}
         {tabs.length > 0 && (

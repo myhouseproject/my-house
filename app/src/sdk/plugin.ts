@@ -110,6 +110,11 @@ export interface MeasureDef { id: string; label: Localized; unit: string; port: 
 /** What every editor receives from the shell. Editors write ONLY through `dispatch`. */
 export interface EditorProps {
   component: LoadedComponent;
+  /** View mode the host shows this editor in (#823, additive): 'split' = beside a plan (lower quality, current level
+   *  only), 'dollhouse' = roof and ceilings off, cut at `viewLevel`. Editors that do not know a mode ignore it. */
+  viewMode?: 'split' | '3d' | 'dollhouse';
+  /** The storey the plan beside shows (floor plan level id), for split and dollhouse. */
+  viewLevel?: string;
   status: ComponentStatus | undefined;
   inputs: ResolvedInputs;                        // current input payloads (for display)
   outputs: Record<PortName, unknown>;            // last computed own outputs

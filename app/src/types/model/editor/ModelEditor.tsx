@@ -140,7 +140,7 @@ export default function ModelEditor(props: EditorProps) {
   // lite drawing (pixel ratio 1, no image-based light): on by default on phones, remembered per device
   // only a choice made in the Speed info panel is remembered; otherwise it follows the tier (phone quality → lite)
   const [liteChoice, setLiteChoice] = useState<boolean | null>(() => { try { const v = localStorage.getItem('myhouse.model.lite'); return v === null ? null : v === '1'; } catch { return null; } });
-  const lite = liteChoice ?? tier === 'low';
+  const lite = props.viewMode === 'split' ? true : liteChoice ?? tier === 'low';   // #828: split runs 3D at lower quality
   const setLite = (on: boolean) => { setLiteChoice(on); try { localStorage.setItem('myhouse.model.lite', on ? '1' : '0'); } catch { /* private mode */ } };
   const [perfOpen, setPerfOpen] = useState(false);
   const [perf, setPerf] = useState<ReturnType<ModelViewer['renderInfo']> | null>(null);
@@ -163,6 +163,16 @@ export default function ModelEditor(props: EditorProps) {
   const levelIndex = useMemo(() => new Map(levels.map((l, i) => [l.id, i])), [levels]);
   const active = levels.find(l => l.id === activeLevel) ?? null;
   const planLevel = active ?? levels[0] ?? null;
+  // host view modes (#828–#830): split draws only the plan's storey; dollhouse takes the roof off and cuts the model at
+  // that storey (a view, nothing in the model changes); plain 3D shows every storey with everything
+  const vm = props.viewMode, vLevel = props.viewLevel;
+  useEffect(() => {
+    if (!vm) return;
+    const lv = (vLevel && levelIndex.has(vLevel) ? vLevel : levels[0]?.id) ?? null;
+    if (vm === 'dollhouse') { setCats(new Set(CATEGORIES.filter(c => c !== 'roof' && c !== 'site'))); setActiveLevel(lv); }
+    else if (vm === 'split') { setCats(new Set(CATEGORIES)); setActiveLevel(lv); }
+    else { setCats(new Set(CATEGORIES)); setActiveLevel(null); }
+  }, [vm, vLevel, levelIndex]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // element lookup by URN
   const elements = useMemo(() => {
@@ -267,8 +277,9 @@ export default function ModelEditor(props: EditorProps) {
   useEffect(() => { viewer.current?.setSelection(selection); }, [selection, scene, gen]);
   useEffect(() => {
     const ai = activeLevel ? levelIndex.get(activeLevel) ?? Infinity : Infinity;
-    viewer.current?.setVisibility(i => cats.has(i.category) && (i.level === null || (levelIndex.get(i.level) ?? 0) <= ai));
-  }, [cats, activeLevel, levelIndex, scene, gen]);
+    const only = props.viewMode === 'split' && !!activeLevel;   // #828: Split draws only the plan's storey
+    viewer.current?.setVisibility(i => cats.has(i.category) && (i.level === null || (only ? (levelIndex.get(i.level) ?? 0) === ai : (levelIndex.get(i.level) ?? 0) <= ai)));
+  }, [cats, activeLevel, levelIndex, scene, gen, props.viewMode]);
   useEffect(() => { viewer.current?.setXray(xray); }, [xray, gen]);
   useEffect(() => { viewer.current?.setTerrain(cats.has('site') ? siteCtx.terrain : null); }, [siteCtx.terrain, cats, gen]);
   const [tilesOn, setTilesOn] = useState(false);

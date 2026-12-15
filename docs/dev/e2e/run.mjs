@@ -253,6 +253,44 @@ const FLOWS = {
     return { ws, opened: hash.split('/c/')[1], nodes: nodes.length };
   },
 
+  // Building view modes (#823): Plan is the default and never loads the 3D engine (#831); Split, 3D and Dollhouse show
+  // the model that reads this floor plan, and the chosen mode is kept on the item.
+  async 'view-modes'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'view modes are computer work' };
+    const three = [];
+    page.on('request', r => { if (/three\.module/.test(r.url())) three.push(r.url()); });
+    // count WebGL contexts (#825: Plan creates none)
+    await page.evaluateOnNewDocument(() => { const g = HTMLCanvasElement.prototype.getContext; window.__webgl = 0; HTMLCanvasElement.prototype.getContext = function (k, ...r) { if (/webgl/i.test(String(k))) window.__webgl++; return g.call(this, k, ...r); }; });
+    const ws = await startTemplate(page, base, 'new-house');
+    await page.waitForSelector('[data-testid="vm-select"]', { timeout: 20000 }).catch(() => { throw new Error('the floor plan has no view-mode switcher'); });
+    if (await page.$eval('[data-testid="vm-select"]', s => s.value) !== 'plan') throw new Error('a new floor plan does not open in Plan');
+    await page.waitForSelector('.mh-editor canvas, .mh-editor svg', { timeout: 20000 }); await sleep(1500);
+    if (three.length) throw new Error(`Plan loaded the 3D engine: ${three[0]}`);
+    if (await page.evaluate(() => window.__webgl)) throw new Error('Plan created a WebGL context');
+    const editing = async () => page.$$eval('[data-testid="mode-save"]', xs => xs.some(x => x.offsetParent));
+    if (!(await editing())) { await page.click('[data-testid="mode-edit"]'); await page.waitForSelector('[data-testid="mode-save"]', { timeout: 10000 }); }
+    for (const m of ['split', '3d', 'dollhouse']) {
+      await page.select('[data-testid="vm-select"]', m);
+      await page.waitForSelector(`[data-view-mode="${m}"] canvas`, { timeout: 30000 }).catch(() => { throw new Error(`${m} shows no 3D view`); });
+      if (m === 'split' && (await page.$$(`[data-view-mode="${m}"] .mh-editor`)).length < 2) throw new Error('Split does not show the plan beside the 3D view');
+      const n = await page.$$eval('[data-testid="vm-select"]', xs => xs.filter(x => x.offsetParent).length);
+      if (n !== 1) throw new Error(`${m} shows the switcher ${n} times`);
+      await page.waitForFunction(m => document.querySelector('[data-testid="vm-select"]')?.value === m, { timeout: 10000 }, m);
+    }
+    await page.select('[data-testid="vm-select"]', 'plan');
+    await page.waitForFunction(() => !document.querySelector('[data-view-mode]'), { timeout: 10000 });
+    if (!(await editing())) throw new Error('switching view modes ended the Edit session of the plan');
+    await sleep(300);
+    if (await page.evaluate(() => !!window.__modelViewer)) throw new Error('back in Plan, the 3D view was not freed');
+    await page.select('[data-testid="vm-select"]', 'dollhouse');
+    await page.waitForSelector('[data-view-mode="dollhouse"] canvas', { timeout: 30000 });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-view-mode="dollhouse"] canvas', { timeout: 30000 }).catch(() => { throw new Error('the chosen mode is not kept on the item'); });
+    await page.select('[data-testid="vm-select"]', 'plan');
+    await page.waitForFunction(() => !document.querySelector('[data-view-mode]'), { timeout: 10000 });
+    return { ws, threeLoadedAfterSwitch: three.length > 0 };
+  },
+
   // "New house on a plot" is one optional task flow (#750): plot, floor plan, model and schedule, all empty
   async 'plot-house'(page, base) {
     const ws = await startTemplate(page, base, 'plot-house', undefined, { stay: true });
