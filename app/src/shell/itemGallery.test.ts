@@ -20,3 +20,13 @@ describe('New item gallery categories (#754)', () => {
     for (const g of Object.values(where)) expect(ITEM_GROUPS.some(x => x.id === g)).toBe(true);
   });
 });
+
+describe('item inputs and outputs (#753)', () => {
+  it('every item type offered in New item declares what it reads or what it provides', () => {
+    for (const p of createBuiltinRegistry().list().filter(x => x.manifest.maturity !== 'planned')) {
+      const { inputs, outputs } = p.manifest.ports;
+      expect(inputs.length + outputs.length, p.manifest.id).toBeGreaterThan(0);
+      for (const port of [...inputs, ...outputs]) expect(port.label.en, `${p.manifest.id}.${port.name}`).toBeTruthy();
+    }
+  });
+});

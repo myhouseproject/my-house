@@ -308,6 +308,19 @@ const FLOWS = {
     return { ws, item, built };
   },
 
+  // #753: an item's details list what it reads (with the linked items) and what it provides (with the items using it)
+  async 'item-io'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'item details are computer work' };
+    const ws = await startTemplate(page, base, 'new-house', undefined, { stay: true });
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/building-model?details=overview`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-testid="details-inputs"]', { timeout: 15000 });
+    const ins = await page.$eval('[data-testid="details-inputs"]', e => e.textContent);
+    const outs = await page.$eval('[data-testid="details-outputs"]', e => e.textContent);
+    if (!/Ground floor plan/.test(ins)) throw new Error(`inputs do not name the linked floor plan: ${ins}`);
+    if (!/Room schedule/.test(outs)) throw new Error(`outputs do not name the room schedule using them: ${outs}`);
+    return { ws };
+  },
+
   async 'join-other-house'(page, base, vp) {
     if (vp === 'phone') return { skipped: 'joining a room is computer work' };
     // the house: a one-room project with its walls drawn and a room placed on them

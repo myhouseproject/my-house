@@ -20,7 +20,8 @@ const TABS = ['overview', 'deps', 'activity', 'perms'] as const;
 type Tab = typeof TABS[number];
 
 export function DetailsPage({ lc, tab, onTab, onOpenEditor }: { lc: LoadedComponent; tab: string; onTab(t: Tab): void; onOpenEditor(): void }) {
-  const { snap, registry, locale, L, typeName, navigate, runtime } = useShell();
+  const { snap, registry, locale, L, typeName, navigate, runtime, prefsState } = useShell();
+  const pro = prefsState.mode === 'pro';   // contract ids are data-platform words: Pro only (AGENTS.md rule 6)
   const t = (pl: string, en: string) => (locale === 'pl' ? pl : en);
   const c = lc.component, ws = c.workspace;
   const plugin = registry.get(c.type.id);
@@ -55,17 +56,18 @@ export function DetailsPage({ lc, tab, onTab, onOpenEditor }: { lc: LoadedCompon
               <div className="ds-row" style={{ flexWrap: 'wrap', gap: 6 }}>{(c.tags ?? []).map(tag => <Pill key={tag}>{tag}</Pill>)}{!c.tags?.length && <span className="ds-muted">{t('Bez etykiet', 'No tags')}</span>}</div>
             </section>
             <section className="ds-card sh-section">
-              <h3 className="ds-h3">{t('Wejścia', 'Uses')}</h3>
-              <ul className="sh-plainlist">{(plugin?.manifest.ports.inputs ?? []).map(p => {
+              {/* #753: what the item reads (inputs, with the linked items) and what it provides (outputs, with the items using them) */}
+              <h3 className="ds-h3">{t('Wejścia – co czyta', 'Inputs – what it reads')}</h3>
+              <ul className="sh-plainlist" data-testid="details-inputs">{(plugin?.manifest.ports.inputs ?? []).map(p => {
                 const ks = c.connectors.filter(k => k.target.port === p.name);
-                return <li key={p.name}><strong>{L(p.label)}</strong> <span className="ds-muted">{p.contract}</span> – {ks.length ? ks.map(k => <button key={k.id} type="button" className="sh-link" onClick={() => open(String(k.source.component))}>{snap.current?.components[String(k.source.component)]?.component.name ?? String(k.source.component)}</button>) : <span className="ds-muted">{p.required ? t('wymagane, niepodłączone', 'required, not connected') : t('niepodłączone', 'not connected')}</span>}</li>;
+                return <li key={p.name}><strong>{L(p.label)}</strong>{pro && <> <span className="ds-muted">{p.contract}</span></>} – {ks.length ? ks.map(k => <button key={k.id} type="button" className="sh-link" onClick={() => open(String(k.source.component))}>{snap.current?.components[String(k.source.component)]?.component.name ?? String(k.source.component)}</button>) : <span className="ds-muted">{p.required ? t('wymagane, niepodłączone', 'required, not connected') : t('niepodłączone', 'not connected')}</span>}</li>;
               })}{!plugin?.manifest.ports.inputs.length && <li className="ds-muted">{t('Brak wejść', 'Nothing')}</li>}</ul>
-              <h3 className="ds-h3">{t('Wyjścia', 'Used by')}</h3>
-              <ul className="sh-plainlist">{(plugin?.manifest.ports.outputs ?? []).map(p => {
+              <h3 className="ds-h3">{t('Wyjścia – co daje innym', 'Outputs – what it provides')}</h3>
+              <ul className="sh-plainlist" data-testid="details-outputs">{(plugin?.manifest.ports.outputs ?? []).map(p => {
                 const ps = status?.ports.find(x => x.port === p.name);
                 const consumers = graph.edges.filter(e => e.source.component === c.id && e.source.port === p.name).map(e => e.target.component);
-                return <li key={p.name}><strong>{L(p.label)}</strong> <span className="ds-muted">{p.contract}{ps ? ` · ${FRESHNESS[ps.freshness].label[locale]}` : ''}</span>{consumers.length > 0 && <> → {consumers.map(id => <button key={id} type="button" className="sh-link" onClick={() => open(id)}>{snap.current?.components[id]?.component.name ?? id}</button>)}</>}</li>;
-              })}</ul>
+                return <li key={p.name}><strong>{L(p.label)}</strong> <span className="ds-muted">{pro ? p.contract : ''}{ps ? `${pro ? ' · ' : ''}${FRESHNESS[ps.freshness].label[locale]}` : ''}</span> – {consumers.length > 0 ? <>{t('używa', 'used by')} {consumers.map(id => <button key={id} type="button" className="sh-link" onClick={() => open(id)}>{snap.current?.components[id]?.component.name ?? id}</button>)}</> : <span className="ds-muted">{t('nikt jeszcze nie używa', 'not used yet')}</span>}</li>;
+              })}{!plugin?.manifest.ports.outputs.length && <li className="ds-muted">{t('Nic', 'Nothing')}</li>}</ul>
             </section>
           </div>
         )}
