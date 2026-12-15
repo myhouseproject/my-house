@@ -39,6 +39,8 @@ export interface EditorParams {
   split?: string;
   /** R2 E03-F03-S04: component details page tab (overview | deps | activity | perms). */
   details?: string;
+  /** #751 "Build new": the dependent item this one was built for – the editor offers the way back to it. */
+  from?: string;
 }
 
 export type Route =
@@ -106,7 +108,7 @@ export function parseRoute(hash: string, legacy: LegacyContext = {}): { route: R
           page: 'component', ws: b, id: d,
           params: {
             view: opt(q.get('view')), level: opt(q.get('level')), at: opt(q.get('at')),
-            compare: opt(q.get('compare')), split: opt(q.get('split')), details: opt(q.get('details')),
+            compare: opt(q.get('compare')), split: opt(q.get('split')), details: opt(q.get('details')), from: opt(q.get('from')),
             pane: (EDITOR_PANES as (string | null)[]).includes(pane) ? pane as EditorPane : undefined,
             ...(pane && V1_PANE_DIALOG[pane] ? { dialog: V1_PANE_DIALOG[pane] } : q.get('dialog') && [...Object.values(V1_PANE_DIALOG), 'room'].includes(q.get('dialog') as EditorDialog) ? { dialog: q.get('dialog') as EditorDialog } : {}),
             sel: sel ? sel.split(',').map(s => s.trim()).filter(Boolean) : undefined,
@@ -149,7 +151,7 @@ export function formatRoute(r: Route): string {
     }
     case 'component': {
       const p = r.params;
-      return `#/w/${enc(r.ws)}/c/${enc(r.id)}` + qs([['view', p.view], ['level', p.level], ['sel', p.sel?.length ? p.sel.join(',') : undefined], ['pane', p.pane], ['dialog', p.dialog], ['at', p.at], ['compare', p.compare], ['split', p.split], ['details', p.details]]);
+      return `#/w/${enc(r.ws)}/c/${enc(r.id)}` + qs([['view', p.view], ['level', p.level], ['sel', p.sel?.length ? p.sel.join(',') : undefined], ['pane', p.pane], ['dialog', p.dialog], ['at', p.at], ['compare', p.compare], ['split', p.split], ['details', p.details], ['from', p.from]]);
     }
     case 'notfound': return '#/' + r.path.replace(/^\//, '');
     case 'walk': case 'comments': return formatPhoneRoute(r)!;   // S6p
