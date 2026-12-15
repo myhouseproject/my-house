@@ -386,6 +386,8 @@ const FLOWS = {
     const landed = await page.evaluate(() => decodeURIComponent(location.hash));
     if (!/\/c\//.test(landed)) throw new Error(`expected the first part's editor, got ${landed}`);
     await page.waitForSelector('.sh-editor, [data-testid="phone-viewer"]', { timeout: 15000 });
+    // #840: the plan chosen on Home reaches the Documents item, which opened before the chooser closed (the phone shows a viewer)
+    if (vp !== 'phone') await page.waitForFunction(() => /e2e-plan-\d+\.pdf/.test(document.body.innerText), { timeout: 15000 }).catch(() => { throw new Error('the plan chosen on Home did not reach Documents'); });
     await openParts(page, base, ws, 'deps');
     const nodes = await componentIds(page);
     if (nodes.length < 2) throw new Error(`expected the PDF template to create several components, got ${nodes.join(', ')}`);
@@ -402,6 +404,23 @@ const FLOWS = {
     const err = await page.$('.sh-edheaderr');
     if (err) throw new Error('editor reported an error after the PDF start');
     return { ws, landed: landed.split('/c/')[1], nodes: nodes.length, uploaded: !!input };
+  },
+
+  /** #840: "I have a plan" creates the workspace with its Documents item in the same click as the file chooser;
+   *  cancelling the chooser leaves the empty Documents item open (never a silent no-op). */
+  async 'pdf-start-cancel'(page, base, vp) {
+    const vp0 = page.viewport();
+    if (vp === 'phone') await page.setViewport({ width: 1440, height: 900 });
+    try {
+      await page.goto(`${base}#/home`, { waitUntil: 'networkidle0' });
+      const card = await page.waitForSelector('.sh-startcard[data-template="existing-pdf"]', { timeout: 15000 });
+      const [chooser] = await Promise.all([page.waitForFileChooser({ timeout: 10000 }), card.click()]);
+      await chooser.cancel();
+      await page.waitForFunction(() => /#\/w\/[^/]+\/c\//.test(location.hash), { timeout: 20000 });
+      await page.waitForSelector('.sh-editor', { timeout: 15000 });
+      const landed = await page.evaluate(() => decodeURIComponent(location.hash));
+      return { landed };
+    } finally { if (vp === 'phone' && vp0) await page.setViewport(vp0); }
   },
 
   async 'phone-capture'(page, base, vp) {

@@ -144,7 +144,7 @@ const CARD_ICON: Record<string, string> = { 'new-house': I.layout, 'plot-house':
 function useStart() {
   const { t, snap, runtime, registry, locale, navigate } = useShell();
   const [busy, setBusy] = useState<TemplateId | null>(null);
-  const start = async (id: TemplateId, files?: File[]) => {
+  const start = async (id: TemplateId, files?: File[]): Promise<{ ws: string; focus: string } | undefined> => {
     setBusy(id);
     try {
       const cur = snap.current;
@@ -159,12 +159,14 @@ function useStart() {
       if (runtime.getSnapshot().current?.workspace.id !== ws) await runtime.openWorkspace(ws);
       const plan = planTemplate(id, runtime.getSnapshot().current!, registry, locale);
       runtime.transact(plan.label, plan.commands as never);
-      // "I have a plan": the file the user just chose goes to Documents, which uploads it and uses it as the underlay –
-      // that item opens so the upload happens. Every other task flow opens the workspace page (#750).
-      if (files?.length) { handFiles(plan.focus, { files, use: 'underlay' }); navigate(R.component(ws, plan.focus)); }
-      else navigate(R.ws(ws));
+      // "I have a plan": its Documents item opens (the file chosen meanwhile goes there, which uploads it and uses it as
+      // the underlay; a cancelled chooser leaves the empty Documents item open, #840). Every other task flow opens the
+      // workspace page (#750).
+      if (files?.length) handFiles(plan.focus, { files, use: 'underlay' });
+      navigate(id === 'existing-pdf' ? R.component(ws, plan.focus) : R.ws(ws));
       notify({ kind: 'result', text: `${t('home2.created', { n: Object.keys(plan.created).length, k: plan.wired.length })} ${plan.next}`, undo: bindUndo(runtime, t) });
-    } catch (e) { notify({ kind: 'error', text: t('home2.createFailed'), details: detailsText(e) }); }
+      return { ws, focus: plan.focus };
+    } catch (e) { notify({ kind: 'error', text: t('home2.createFailed'), details: detailsText(e) }); return undefined; }
     finally { setBusy(null); }
   };
   return { start, busy };
@@ -174,7 +176,21 @@ function StartSection({ first }: { first: boolean }) {
   const { t, runtime, navigate, overlays } = useShell();
   const { start, busy } = useStart();
   const file = useRef<HTMLInputElement>(null);
-  const plan = useRef<HTMLInputElement>(null);
+  /** "I have a plan" (#840): the click creates the project with its Documents item AND opens the file chooser (in the
+   *  same click, which browsers require). The chooser's input lives outside this page, which closes when the item
+   *  opens; the chosen file is handed to the Documents item. Cancelling leaves the empty Documents item open. */
+  const havePlan = () => {
+    const input = document.createElement('input');
+    input.type = 'file'; input.accept = '.pdf,application/pdf,image/png,image/jpeg'; input.hidden = true; input.dataset.testid = 'home-plan-file';
+    document.body.append(input);
+    const made = start('existing-pdf');
+    input.addEventListener('change', () => {
+      const fs = [...(input.files ?? [])]; input.remove();
+      if (fs.length) void made.then(r => { if (r) handFiles(r.focus, { files: fs, use: 'underlay' }); });
+    }, { once: true });
+    input.addEventListener('cancel', () => input.remove(), { once: true });
+    input.click();
+  };
   const [importing, setImporting] = useState(false);
   const H = first ? 'h1' : 'h2';
   return (
@@ -183,7 +199,7 @@ function StartSection({ first }: { first: boolean }) {
         <Button variant="primary" icon={I.create} data-testid="home-new-ws" onClick={() => overlays.setNewWorkspace(true)}>{t('plist.new')}</Button></div>
       <div className="pj-startgrid">
         {CARDS.map(id => (
-          <button key={id} type="button" className="sh-startcard pj-startcard" data-template={id} disabled={!!busy} aria-busy={busy === id} onClick={() => (id === 'existing-pdf' ? plan.current?.click() : void start(id))}>
+          <button key={id} type="button" className="sh-startcard pj-startcard" data-template={id} disabled={!!busy} aria-busy={busy === id} onClick={() => (id === 'existing-pdf' ? havePlan() : void start(id))}>
             <Icon d={CARD_ICON[id]} size={28} />
             <strong className="pj-startcard__title">{t(`start.${id}.title` as StringKey)}</strong>
             <span className="pj-startcard__lead">{t(`start.${id}.lead` as StringKey)}</span>
@@ -191,10 +207,6 @@ function StartSection({ first }: { first: boolean }) {
           </button>
         ))}
       </div>
-      {/* "I have a plan": choose the file first; the project, its underlay and the upload follow (acceptance-5 A) */}
-      <input ref={plan} type="file" accept=".pdf,application/pdf,image/png,image/jpeg" hidden data-testid="home-plan-file" onChange={e => {
-        const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) void start('existing-pdf', fs);
-      }} />
       <p className="pj-otheropts"><span>{t('home2.other')}</span>
         <button type="button" className="sh-startcard pj-linkbtn" data-template="one-room" disabled={!!busy} onClick={() => void start('one-room')}>{t('start.one-room.title')}</button>
         {/* "Ready house layout from the catalog" appears only when a catalog layout exists (none yet) */}
