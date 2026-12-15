@@ -8,6 +8,7 @@ import { bathroomCase } from './fixtures';
 import { layoutAll, optionsViewOf } from './engine';
 import { CLADDING, CladdingPart } from './model';
 import { surfaceTilesText, tilesText } from './editor/tileText';
+import { optionSummary, variantPayload } from './compute';
 
 const first = (s: string) => Number(s.match(/^(\d+) tiles/)![1]);
 
@@ -31,5 +32,21 @@ describe('#868 one tile count per surface', () => {
     const t = { ...l.totals, laid: 25, reused: 2, pieces: 23, cuts: 9 };
     expect(tilesText(t)).toBe('25 tiles · 9 cut · 2 from offcuts, 23 to buy');
     expect(surfaceTilesText([])).toBe('0 tiles (0 full + 0 cut)');
+  });
+});
+
+describe('#949: the variant card and compare table say the same tile count as the status bar', () => {
+  it('tiles laid first, to buy apart (summary and option summary)', () => {
+    const s = optionSummary(null, { 'finishes.area_m2': 10.32, 'tiles.laid': 32, 'tiles.pieces': 30, 'tiles.cuts': 14, 'tiles.small': 4, 'tiles.waste_pct': 10 });
+    expect(s).toContain('tiles 32 pcs (30 to buy), 14 cut');
+    expect(optionSummary(null, { 'tiles.pieces': 14, 'tiles.cuts': 6 })).toContain('tiles 14 pcs, 6 cut');
+  });
+  it('the variant set leads with tiles laid and carries both counts', () => {
+    const c = bathroomCase(cladding);
+    const { layouts } = layoutAll(CladdingPart.parse(c.component.parts[CLADDING]), optionsViewOf(c.component.parts, c.component.component.settings), c.inputs);
+    const l = { ...layouts[0], totals: { ...layouts[0].totals, laid: 32, reused: 2, pieces: 30, cuts: 14 } };
+    const o = variantPayload([l], 'f').options[0];
+    expect(o.summary).toMatch(/^32 tiles, 14 cut, 2 from offcuts, 30 to buy/);
+    expect(o.measures).toMatchObject({ 'tiles.laid': 32, 'tiles.pieces': 30 });
   });
 });

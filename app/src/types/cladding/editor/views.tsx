@@ -9,6 +9,7 @@ import { Button, CatalogGrid, Input, ListRows, Select, type ListGroup } from '..
 import type { OptionLayout, ProductRec } from '../engine';
 import { findProduct, surfaceArea_m2 } from '../engine';
 import { ProductKind as ProductKindSchema, type ProductKind } from '../model';
+import { tilesText } from './tileText';
 import { cutKindName, productKindName, productSlug, readableProduct, surfaceGroupName, unitName } from './names';
 
 const fmt = (x: number, d = 2) => x.toLocaleString('en-GB', { maximumFractionDigits: d });
@@ -42,7 +43,7 @@ export function VariantsView({ layouts, active, readOnly, maxed, next, onActivat
           className={'cl-variant' + (on ? ' is-on' : '')} disabled={readOnly && !on} onClick={() => { if (!on && !readOnly) onActivate(l.option.id); }} onKeyDown={e => onKey(e, i)}>
           <span className="cl-variant__id">Variant {l.option.id}</span>
           {l.option.name !== l.option.id && <span className="cl-variant__name">{l.option.name}</span>}
-          <span className="cl-variant__facts">{l.totals.pieces} tiles · {l.totals.cuts} cut · {l.totals.small} too narrow</span>
+          <span className="cl-variant__facts">{tilesText(l.totals)} · {l.totals.small} too narrow</span>
           <span className="cl-variant__facts">{fmt(l.totals.area_m2)} m² tiled · waste {fmt(l.totals.wastePct, 1)}%{cost(l) ? ` · ${pln(cost(l))}` : ''}</span>
           {l.totals.unassigned > 0 && <span className="cl-variant__facts">{l.totals.unassigned} {l.totals.unassigned === 1 ? 'surface' : 'surfaces'} without a finish</span>}
           {on && <span className="cl-variant__badge">Active</span>}
@@ -56,10 +57,10 @@ export function VariantsView({ layouts, active, readOnly, maxed, next, onActivat
       <Button size="sm" variant="ghost" disabled={readOnly || layouts.length < 2} title={layouts.length < 2 ? 'The only variant cannot be deleted.' : undefined} data-testid="variant-delete" onClick={() => onDelete(active)}>Delete variant {active}</Button>
     </div>
     {layouts.length > 1 && <table className="cl-table" aria-label="Variants compared">
-      <thead><tr><th scope="col">Variant</th><th scope="col" className="r">Tiles</th><th scope="col" className="r">Cut tiles</th><th scope="col" className="r">Too narrow</th><th scope="col" className="r">Packs</th><th scope="col" className="r">Waste</th><th scope="col" className="r">Area</th><th scope="col" className="r">Cost</th></tr></thead>
+      <thead><tr><th scope="col">Variant</th><th scope="col" className="r">Tiles laid</th><th scope="col" className="r">To buy</th><th scope="col" className="r">Cut tiles</th><th scope="col" className="r">Too narrow</th><th scope="col" className="r">Packs</th><th scope="col" className="r">Waste</th><th scope="col" className="r">Area</th><th scope="col" className="r">Cost</th></tr></thead>
       <tbody>{layouts.map(l => <tr key={l.option.id} className={l.option.id === active ? 'is-on' : ''}>
         <th scope="row">{l.option.id}{l.option.name !== l.option.id ? ` · ${l.option.name}` : ''}</th>
-        <td className="r">{l.totals.pieces} pcs</td><td className="r">{l.totals.cuts} pcs</td><td className="r">{l.totals.small} pcs</td><td className="r">{l.totals.boxes}</td>
+        <td className="r">{l.totals.laid ?? l.totals.pieces} pcs</td><td className="r">{l.totals.pieces} pcs</td><td className="r">{l.totals.cuts} pcs</td><td className="r">{l.totals.small} pcs</td><td className="r">{l.totals.boxes}</td>
         <td className="r">{fmt(l.totals.wastePct, 1)}%</td><td className="r">{fmt(l.totals.area_m2)} m²</td><td className="r">{cost(l) ? pln(cost(l)) : '—'}</td></tr>)}</tbody>
     </table>}
   </div>;
