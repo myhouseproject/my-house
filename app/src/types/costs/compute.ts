@@ -100,11 +100,15 @@ export function estimate(part: CostsPart, inputs: ResolvedInputs): Estimate {
     rows.push({ key: x.id, item: x.item, product: '', supplier: '', unit: x.unit, qty, price: x.price, from: 'yours', total, source: '', excluded: false, extra: true, vatRate, vat: r2(total * vatRate),
       ...(x.stage ? { stage: x.stage } : {}), ...(x.link ? { link: x.link, ...(linked ? {} : { linkGone: true }) } : {}) });
   }
+  return { rows, ...totalsOf(rows), skipped: repeats.length, repeats };
+}
+
+/** Net, VAT per rate, gross and unpriced count of a set of rows (the whole estimate, or a stage slice of it – #849). */
+export function totalsOf(rows: CostRow[]): Pick<Estimate, 'net' | 'vat' | 'gross' | 'unpriced' | 'rates'> {
   const rates = new Map<number, { rate: number; net: number; vat: number }>();
   for (const r of rows) if (r.total) { const m = rates.get(r.vatRate) ?? { rate: r.vatRate, net: 0, vat: 0 }; m.net = r2(m.net + r.total); m.vat = r2(m.vat + r.vat); rates.set(r.vatRate, m); }
   const net = r2(rows.reduce((a, r) => a + r.total, 0)), vat = r2(rows.reduce((a, r) => a + r.vat, 0));
-  return { rows, net, vat, gross: r2(net + vat), unpriced: rows.filter(r => r.price === null && !r.excluded).length, skipped: repeats.length, repeats,
-    rates: [...rates.values()].sort((a, b) => b.rate - a.rate) };
+  return { net, vat, gross: r2(net + vat), unpriced: rows.filter(r => r.price === null && !r.excluded).length, rates: [...rates.values()].sort((a, b) => b.rate - a.rate) };
 }
 
 const UNIT_TEXT: Record<string, string> = { m2: 'm²', m3: 'm³', lump: 'lump sum' };
