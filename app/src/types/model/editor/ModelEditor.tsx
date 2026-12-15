@@ -277,8 +277,9 @@ export default function ModelEditor(props: EditorProps) {
   useEffect(() => { viewer.current?.setSelection(selection); }, [selection, scene, gen]);
   useEffect(() => {
     const ai = activeLevel ? levelIndex.get(activeLevel) ?? Infinity : Infinity;
-    viewer.current?.setVisibility(i => cats.has(i.category) && (i.level === null || (levelIndex.get(i.level) ?? 0) <= ai));
-  }, [cats, activeLevel, levelIndex, scene, gen]);
+    const only = props.viewMode === 'split' && !!activeLevel;   // #828: Split draws only the plan's storey
+    viewer.current?.setVisibility(i => cats.has(i.category) && (i.level === null || (only ? (levelIndex.get(i.level) ?? 0) === ai : (levelIndex.get(i.level) ?? 0) <= ai)));
+  }, [cats, activeLevel, levelIndex, scene, gen, props.viewMode]);
   useEffect(() => { viewer.current?.setXray(xray); }, [xray, gen]);
   useEffect(() => { viewer.current?.setTerrain(cats.has('site') ? siteCtx.terrain : null); }, [siteCtx.terrain, cats, gen]);
   const [tilesOn, setTilesOn] = useState(false);
