@@ -444,6 +444,65 @@ const FLOWS = {
     return { ws };
   },
 
+  // #895: Ctrl K "Use in a new item: Schedule" from a floor plan with unsaved edits asks Save / Don't save first, and
+  // whichever is picked opens a schedule that exists (it used to be created inside the plan's edit session, so
+  // "Don't save" took the new item away and left a dead link)
+  async 'use-in-new'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'creating items is computer work' };
+    const out = {};
+    for (const answer of ['unsaved-discard', 'unsaved-save']) {
+      const ws = await startTemplate(page, base, 'new-house');
+      await page.waitForSelector('[data-testid="fp-roomsize-w"]', { timeout: 20000 });
+      if (!(await page.$('[data-testid="mode-save"]'))) { await page.click('[data-testid="mode-edit"]'); await page.waitForSelector('[data-testid="mode-save"]', { timeout: 10000 }); }
+      await page.click('[data-testid="fp-roomsize-w"]'); await page.keyboard.type('4');
+      await page.click('[data-testid="fp-roomsize-l"]'); await page.keyboard.type('3');
+      await page.click('[data-testid="fp-roomsize-create"]'); await sleep(1200);
+      // save, then one more edit that stays unsaved: the storey's name in Properties
+      if (await page.$eval('[data-testid="mode-save"]', b => b.getAttribute('aria-disabled') !== 'true')) { await page.click('[data-testid="mode-save"]'); await sleep(1200); }
+      await page.keyboard.press('Escape'); await sleep(300);
+      const named = await page.evaluate(() => { const l = [...document.querySelectorAll('label')].find(x => /^Storey name/.test(x.textContent.trim())); const i = l && (l.control ?? l.parentElement.querySelector('input')); if (!i) return false; i.focus(); i.select?.(); return true; });
+      if (!named) throw new Error('no Storey name field to edit');
+      await page.keyboard.type('Ground floor A'); await page.keyboard.press('Tab'); await sleep(800);
+      await page.keyboard.down('Control'); await page.keyboard.press('k'); await page.keyboard.up('Control');
+      await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'top-search', { timeout: 3000 });
+      await page.keyboard.type('Use in a new item: Schedule');
+      await page.waitForFunction(() => [...document.querySelectorAll('[role=listbox] [role=option]')].some(o => /Use in a new item: Schedule/.test(o.textContent)), { timeout: 5000 })
+        .catch(() => { throw new Error('Ctrl K offers no "Use in a new item: Schedule"'); });
+      await page.evaluate(() => [...document.querySelectorAll('[role=listbox] [role=option]')].find(o => /Use in a new item: Schedule/.test(o.textContent))?.click());
+      await page.waitForSelector(`[data-testid="${answer}"]`, { timeout: 5000 }).catch(async () => { throw new Error(`no Save / Don't save question: ${await page.evaluate(() => decodeURIComponent(location.hash) + ' :: ' + document.body.innerText.slice(0, 300).replace(/\s+/g, ' '))}`); });
+      await page.click(`[data-testid="${answer}"]`);
+      await page.waitForFunction(() => /\/c\/[^/?]*schedule/i.test(decodeURIComponent(location.hash)), { timeout: 10000 }).catch(async () => { throw new Error(`no schedule opened after ${answer}: ${await page.evaluate(() => location.hash)}`); });
+      await page.waitForFunction(() => document.querySelector('.sh-editor') || /does not exist/.test(document.body.innerText), { timeout: 15000 }); await sleep(800);
+      const dead = await page.evaluate(() => /does not exist/.test(document.body.innerText));
+      if (dead) throw new Error(`after ${answer} the new schedule does not exist`);
+      out[answer] = { ws, at: await page.evaluate(() => decodeURIComponent(location.hash)) };
+    }
+    return out;
+  },
+
+  async 'land-add-discard'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'adding land items is computer work' };
+    // #866: add a Map from the Plot's Land items in Edit, then leave with "Don't save": never land on a dead link
+    const ws = await startTemplate(page, base, 'blank-plot');
+    await openParts(page, base, ws, 'connections');
+    const ids = await componentIds(page); const plot = ids.find(n => /^(plot|site|dzialka|działka)$/i.test(n)) ?? ids.find(n => /plot|site|dzialk|działk/i.test(n) && !/doc/i.test(n));
+    if (!plot) throw new Error(`the new house has no Plot item: ${ids.join(', ')}`);
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(plot)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.sh-editor', { timeout: 20000 }); await sleep(800);
+    if (!(await page.$('[data-testid="mode-save"]'))) { await page.click('[data-testid="mode-edit"]'); await page.waitForSelector('[data-testid="mode-save"]', { timeout: 10000 }); }
+    await page.waitForSelector('[data-land-item="map"] button', { timeout: 10000 })
+      .catch(async () => { throw new Error(`no Add for Map in Land items: ${await page.evaluate(() => document.body.innerText.slice(0, 400).replace(/\s+/g, ' '))}`); });
+    const added = await page.evaluate(() => { const b = [...document.querySelectorAll('[data-land-item="map"] button')].find(x => x.textContent.trim() === 'Add'); b?.click(); return !!b; });
+    if (!added) throw new Error('the Map row offers no Add');
+    await page.waitForSelector('[data-testid="unsaved-discard"]', { timeout: 8000 })
+      .catch(async () => { throw new Error(`no Save / Don't save question: ${await page.evaluate(() => decodeURIComponent(location.hash))}`); });
+    await page.click('[data-testid="unsaved-discard"]'); await sleep(1500);
+    const at = await page.evaluate(() => decodeURIComponent(location.hash));
+    const dead = await page.evaluate(() => /does not exist/.test(document.body.innerText));
+    if (dead) throw new Error(`after Don't save the app shows a dead item link: ${at}`);
+    return { ws, at };
+  },
+
   async 'join-other-house'(page, base, vp) {
     if (vp === 'phone') return { skipped: 'joining a room is computer work' };
     // the house: a one-room project with its walls drawn and a room placed on them
@@ -2057,7 +2116,7 @@ try {
     const page = await ctx.newPage();
     await setLocale(page, LOCALE);                            // explicit UI locale (E2E_LOCALE, default 'en')
     // items open in Edit and autosave as before View / Edit modes (shell/editMode.ts); 'view-edit' runs without it
-    if (name !== 'view-edit') await page.evaluateOnNewDocument(() => { try { localStorage.setItem('myhouse.itemMode', 'edit'); } catch { /* storage blocked */ } });
+    if (name !== 'view-edit' && name !== 'use-in-new' && name !== 'land-add-discard') await page.evaluateOnNewDocument(() => { try { localStorage.setItem('myhouse.itemMode', 'edit'); } catch { /* storage blocked */ } });
     const errors = [];
     page.on('pageerror', e => errors.push(String(e.message ?? e)));
     if (process.env.E2E_DEBUG) { page.on("console", m => { if (m.type() === "error" || m.type() === "warning") console.log("console:", m.text().slice(0, 300)); }); page.on("pageerror", e => console.log("pageerror:", String(e.message ?? e).slice(0, 300))); }
