@@ -263,7 +263,8 @@ export function NewComponentSheet() {
               the wiring is listed in Pro */}
           {plugin.manifest.ports.inputs.filter(p => s.prefsState.mode === 'pro' || isRequired(p) || choice[p.name] || candidates(p).length > 0).map(p => {
             const cs = candidates(p);
-            const req = isRequired(p), b = req ? builderFor(registry, p.contract) : undefined;
+            // #930: an input with nothing to pick from still offers "Build new", so its row is never a dead end
+            const req = isRequired(p), b = req || !cs.length ? builderFor(registry, p.contract) : undefined;
             // #751: a needed input offers use an existing item, build new, or start blank (the default: nothing linked)
             const options = [
               { value: '', label: req ? t('first.blank') : t('c.none') },
@@ -273,7 +274,8 @@ export function NewComponentSheet() {
             ];
             return (
               <div key={p.name} className="sh-inputrow" data-testid={`new-input-${p.name}`}>
-                <div className="sh-inputrow__label">
+                {/* #930: a click on the row's name opens its choice */}
+                <div className="sh-inputrow__label" onClick={e => { const el = e.currentTarget.parentElement?.querySelector('select'); el?.focus(); try { el?.showPicker?.(); } catch { /* not supported or not allowed: focus is enough */ } }}>
                   <PortLabel contract={p.contract} label={L(p.label)} fill={choice[p.name] ? 'filled' : req ? 'ring' : 'hollow'} />
                   <Pill tone={req ? 'warning' : 'neutral'}>{req ? t('new.required') : t('new.optional')}</Pill>
                 </div>
