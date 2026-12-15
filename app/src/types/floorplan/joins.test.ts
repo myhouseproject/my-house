@@ -121,6 +121,20 @@ describe('#861 #906: separators follow moved walls; Move stretches the neighbour
   });
 });
 
+describe('#885: a wall drawn over an existing one is refused', () => {
+  it('the same line twice (either direction, or a slightly shorter one) adds no second wall', () => {
+    const c = box();
+    expect(() => run(c, 'floorplan.addWall', { kind: 'exterior', type: EXT.id, a: [0, 0], b: [10000, 0] })).toThrow(/already a wall here \(Z1\)/);
+    expect(() => run(c, 'floorplan.addWall', { kind: 'exterior', type: EXT.id, a: [9000, 10], b: [500, 10] })).toThrow(/Z1/);
+  });
+  it('a wall continuing a wall, a parallel wall a room apart and a short stub on it are still drawn', () => {
+    let c = box();
+    c = run(c, 'floorplan.addWall', { kind: 'partition', type: EXT.id, a: [5000, 0], b: [5000, 8000] });
+    c = run(c, 'floorplan.addWall', { kind: 'partition', type: EXT.id, a: [6000, 0], b: [6000, 8000] });
+    c = run(c, 'floorplan.addWall', { kind: 'exterior', type: EXT.id, a: [10000, 0], b: [14000, 0] });
+    expect(sol(c).walls).toHaveLength(7);
+  });
+});
 describe('#955: a thinner inner layer keeps a drawn room closed', () => {
   const t = WALL_TYPES.find(x => x.id === 'ZW-SIL24-EPS20') ?? EXT;
   for (const reference of [undefined, 'axis', 'core:-1', 'core:1', 'finish:-1', 'finish:1'] as const) for (const cw of [true, false]) for (const side of [-1, 1]) {
