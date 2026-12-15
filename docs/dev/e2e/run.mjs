@@ -1334,6 +1334,36 @@ FLOWS['plan-keyboard'] = async (page, base, vp) => {
   return { ws, walls, room: roomId, canvasRenders: steps };
 };
 
+// #907: with a wall selected, the arrows nudge it 10 mm per press (the status hint promises it), and a clicked room
+// dimension takes a typed value
+FLOWS['wall-nudge'] = async (page, base, vp) => {
+  if (vp === 'phone') return { skipped: 'nudging by keyboard is a desktop flow' };
+  const { ws } = await drawRoom(page, base);
+  const summary = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="editor-pane"] [data-testid^="fp-row-"]')].map(r => r.textContent).join(' | '));
+  await page.click('[data-testid="pane-list"]'); await sleep(300);
+  const wrow = await page.$('[data-testid="editor-pane"] [data-testid^="fp-row-"]:not([data-testid^="fp-row-R"])');
+  if (!wrow) throw new Error('the List pane lists no wall');
+  await wrow.focus(); await page.keyboard.press('Enter'); await sleep(400);
+  await page.focus('[data-canvas-focus]'); await sleep(200);
+  const hint = await page.evaluate(() => document.querySelector('.ev2-status')?.textContent ?? '');
+  const s0 = await summary();
+  for (const k of ['ArrowUp', 'ArrowLeft']) { for (let i = 0; i < 10; i++) { await page.keyboard.press(k); await sleep(40); } }
+  await sleep(1000);
+  const s1 = await summary();
+  if (s1 === s0) throw new Error(`arrows did not move the selected wall (hint: ${hint.slice(0, 160)}; plan: ${s0.slice(0, 200)})`);
+  // the room dimension of the selected wall: click it, type a value, Enter → the wall moves to it
+  // the room dimension runs from the selected wall straight across the room, through the room's middle
+  // (the plan is centred in the canvas; the dimension line crosses the upper part of the room)
+  const cv = await (await page.$('[data-canvas-focus]')).boundingBox();
+  await page.mouse.click(cv.x + cv.width / 2, cv.y + cv.height * 0.35); await sleep(300);
+  const armed = await page.evaluate(() => document.querySelector('.ev2-status')?.textContent ?? '');
+  if (!/Type the new dimension/.test(armed)) throw new Error(`clicking the room dimension did not open it for typing: ${armed.slice(0, 160)}`);
+  await page.keyboard.type('2500'); await sleep(150); await page.keyboard.press('Enter'); await sleep(1000);
+  const s2 = await summary();
+  if (s2 === s1) throw new Error(`typing a value on the clicked dimension changed nothing (${s1.slice(0, 120)})`);
+  return { ws, before: s0.slice(0, 120), nudged: s1.slice(0, 120), typed: s2.slice(0, 120) };
+};
+
 FLOWS['site-plot'] = async (page, base, vp) => {
   if (vp === 'phone') return { skipped: 'the phone views the site read-only; placing and rotating is a desktop flow' };
   const ws = await startTemplate(page, base, 'new-house');
