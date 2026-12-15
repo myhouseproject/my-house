@@ -20,6 +20,8 @@ export interface CostRow {
   vatRate: number; vat: number; stage?: string;
   /** own lines: the line whose quantity this one follows (missing = that line is gone) */
   link?: string; linkGone?: boolean;
+  /** the connector the line came in by (#874: the editor groups lines by the item behind it, not by the scope) */
+  via?: string;
 }
 /** A line not costed because the same product is costed in another unit (`of` = the key of the costed line). */
 export interface Repeat { key: string; item: string; qty: number; unit: string; of: string }
@@ -89,7 +91,7 @@ export function estimate(part: CostsPart, inputs: ResolvedInputs): Estimate {
       const [price, from]: [number | null, PriceFrom] = own !== undefined ? [own, 'yours'] : cat !== undefined ? [cat, 'catalog'] : est !== undefined ? [est, 'estimate'] : [null, 'none'];
       const excluded = part.excluded.includes(key), qty = r2(l.qty), total = price === null || excluded ? 0 : r2(qty * price), vatRate = vatOf(key);
       rows.push({ key, item: l.item, product: g ? prod?.name ?? productLabel(g) : '', supplier: prod?.supplier ?? '', unit: l.unit, qty,
-        price, from, total, source: compOf(l.scope, q.connectorId), status: l.status, excluded, extra: false, vatRate, vat: r2(total * vatRate), ...(l.stage ? { stage: l.stage } : {}) });
+        price, from, total, source: compOf(l.scope, q.connectorId), via: q.connectorId, status: l.status, excluded, extra: false, vatRate, vat: r2(total * vatRate), ...(l.stage ? { stage: l.stage } : {}) });
     }
   }
   for (const x of part.extra) {
