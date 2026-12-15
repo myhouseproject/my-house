@@ -48,6 +48,14 @@ export const readableId = (id: string) => { const t = frag(id).split(':').pop()!
 const productName = (s: Sources) => (id: string) => { const p = s.products.get(id); return p ? `${p.name}${p.nominal ? ` ${p.nominal}` : ''}` : readableId(id); };
 
 /** SurfaceInput for a finish record (+ SurfaceSet labels for the holes when connected). */
+/** The quantity line of a tiler surface sheet. Its sum adds up (#904): tiles = full + cut − cuts taken from offcuts of
+ *  other tiles (the reuse the quantities already count), and the cuts below the minimum are part of the cut ones. */
+export function quantityLine(q: { area_m2: number; pieces: number; fullPieces: number; cutPieces: number; smallCuts: number; boxes?: number }, l: 'pl' | 'en'): string {
+  const reused = Math.max(0, q.fullPieces + q.cutPieces - q.pieces);
+  const parts = `${q.fullPieces} ${T(l, 'całych', 'full')} + ${q.cutPieces} ${T(l, 'docinanych', 'cut')}${reused ? ` − ${reused} ${T(l, 'z odpadu', 'from offcuts')}` : ''}`;
+  const small = q.smallCuts ? `; ${T(l, 'w tym', 'of the cut ones')} ${q.smallCuts} ${T(l, 'poniżej min.', 'below min.')}` : '';
+  return `${T(l, 'Ilość', 'Quantity')}: ${fmtArea(q.area_m2)} m² · ${q.pieces} ${T(l, 'szt.', 'pcs')} (${parts}${small})${q.boxes !== undefined ? ` · ${q.boxes} ${T(l, 'op.', 'boxes')}` : ''}`;
+}
 export function surfaceInputOf(f: SurfaceFinish, s: Sources): SurfaceInput {
   const ss = s.surfaces.get(f.surface) ?? s.surfaces.get(frag(f.surface));
   const label = surfaceLabel(f.surface);
@@ -204,7 +212,7 @@ function tilerSurfacePage(p: PlannedSheet, index: number, total: number, part: S
       for (const b of f.bands) if (b !== band && b.kind !== 'none') line(`${b.id}: ${b.kind}${b.product ? ` ${productName(s)(b.product)}` : ''} ${fmtLen(Math.max(b.from_mm, bbox(si.outline)[1]), unit)}–${fmtLen(Math.min(b.to_mm, bbox(si.outline)[3]), unit)} ${unit}`, 2.3);
     }
     const q = f.quantities[0];
-    if (q) line(`${T(l, 'Ilość', 'Quantity')}: ${fmtArea(q.area_m2)} m² · ${q.pieces} ${T(l, 'szt.', 'pcs')} (${q.fullPieces} ${T(l, 'całych', 'full')}, ${q.cutPieces} ${T(l, 'docinanych', 'cut')}${q.smallCuts ? `, ${q.smallCuts} ${T(l, 'poniżej min.', 'below min.')}` : ''})${q.boxes !== undefined ? ` · ${q.boxes} ${T(l, 'op.', 'boxes')}` : ''}`, 2.4, true);
+    if (q) line(quantityLine(q, l), 2.4, true);
     if (f.status === 'assumed' || f.status === 'to_verify') line(T(l, '⚠ Zawiera wartości założone / do weryfikacji – sprawdzić przed cięciem.', '⚠ Contains assumed / unverified values – check before cutting.'), 2.4, true, '#B03A2E');
     y += 1;
     const lg = legendPrims(px + 1, y, [
