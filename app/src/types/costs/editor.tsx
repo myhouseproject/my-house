@@ -147,6 +147,8 @@ export default function CostsEditor(props: EditorProps) {
                 <td>{r.item}
                   {r.link && !r.linkGone ? <span className="co-sup"> · follows <button type="button" className="co-link" onClick={() => showRow(r.link!)}>{rowOf(r.link)?.item ?? r.link}</button></span> : null}
                   {r.linkGone ? <span className="co-warn"> · the quantity it followed is gone</span> : null}
+                  {r.carried ? <span className="co-sup"> · your price from <button type="button" className="co-link" onClick={() => showRow(r.carried!)}>{rowOf(r.carried)?.item ?? r.carried}{(() => { const x = rowOf(r.carried!); return x ? ` (${unitText(x.unit)})` : ''; })()}</button>, converted</span> : null}
+                  {r.typedElsewhere ? <span className="co-warn"> · your price on <button type="button" className="co-link" onClick={() => showRow(r.typedElsewhere!)}>{rowOf(r.typedElsewhere)?.item ?? r.typedElsewhere}{(() => { const x = rowOf(r.typedElsewhere!); return x ? ` (${unitText(x.unit)})` : ''; })()}</button> is not counted: the product has no pack or tile size to convert it. Type the price here.</span> : null}
                   {r.extra && stales.has(r.key) ? <span className="co-warn"> · the drawing changed since you typed this quantity <Button size="sm" variant="ghost" disabled={ro} onClick={() => run('costs.putLine', { id: r.key, basis }, `Keep ${r.item}`)}>Still right</Button></span> : null}</td>
                 <td>{r.product}{r.supplier ? <span className="co-sup"> · {r.supplier}</span> : null}</td>
                 <td className="r num">{r.qty.toLocaleString('en-GB', { maximumFractionDigits: 2 })}</td>

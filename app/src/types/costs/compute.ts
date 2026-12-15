@@ -22,6 +22,9 @@ export interface CostRow {
   link?: string; linkGone?: boolean;
   /** the connector the line came in by (#874: the editor groups lines by the item behind it, not by the scope) */
   via?: string;
+  /** #846: your price typed on a line of the same product that is not counted, carried here converted (`carried`), or,
+   *  when no unit conversion is known, the key of that line (`typedElsewhere`) so the editor can warn */
+  carried?: string; typedElsewhere?: string;
 }
 /** A line not costed because the same product is costed in another unit (`of` = the key of the costed line). */
 export interface Repeat { key: string; item: string; qty: number; unit: string; of: string }
@@ -88,10 +91,17 @@ export function estimate(part: CostsPart, inputs: ResolvedInputs): Estimate {
         const p = byDate((prod.prices ?? []).filter(x => (x.unit === 'm2' && m2) || x.unit === 'pcs'));
         if (p) cat = r2(p.amount * (p.unit === 'pcs' ? prod.pack.pcs : m2!));
       }
-      const [price, from]: [number | null, PriceFrom] = own !== undefined ? [own, 'yours'] : cat !== undefined ? [cat, 'catalog'] : est !== undefined ? [est, 'estimate'] : [null, 'none'];
+      // #846: a price you typed on a repeat of this product (e.g. m²) carries to the counted line (e.g. packs)
+      let carried: { price?: number; key: string } | undefined;
+      if (own === undefined && g) {
+        const x = lines.find(o => o !== l && group(o) === g && part.prices[keyOf(o)] !== undefined);
+        if (x) { const f = unitFactor(prod, x.unit, l.unit); carried = { key: keyOf(x), ...(f !== undefined ? { price: r2(part.prices[keyOf(x)] * f) } : {}) }; }
+      }
+      const [price, from]: [number | null, PriceFrom] = own !== undefined ? [own, 'yours'] : carried?.price !== undefined ? [carried.price, 'yours'] : cat !== undefined ? [cat, 'catalog'] : est !== undefined ? [est, 'estimate'] : [null, 'none'];
       const excluded = part.excluded.includes(key), qty = r2(l.qty), total = price === null || excluded ? 0 : r2(qty * price), vatRate = vatOf(key);
       rows.push({ key, item: l.item, product: g ? prod?.name ?? productLabel(g) : '', supplier: prod?.supplier ?? '', unit: l.unit, qty,
-        price, from, total, source: compOf(l.scope, q.connectorId), via: q.connectorId, status: l.status, excluded, extra: false, vatRate, vat: r2(total * vatRate), ...(l.stage ? { stage: l.stage } : {}) });
+        price, from, total, source: compOf(l.scope, q.connectorId), via: q.connectorId, status: l.status, excluded, extra: false, vatRate, vat: r2(total * vatRate), ...(l.stage ? { stage: l.stage } : {}),
+        ...(carried ? carried.price !== undefined ? { carried: carried.key } : { typedElsewhere: carried.key } : {}) });
     }
   }
   for (const x of part.extra) {
@@ -101,6 +111,17 @@ export function estimate(part: CostsPart, inputs: ResolvedInputs): Estimate {
       ...(x.stage ? { stage: x.stage } : {}), ...(x.link ? { link: x.link, ...(linked ? {} : { linkGone: true }) } : {}) });
   }
   return { rows, ...totalsOf(rows), skipped: repeats.length, repeats };
+}
+
+/** How many `from` units make one `to` unit of a product (m², pieces, packs), so a price per `from` × factor = price per
+ *  `to`; undefined when the product does not say (no pack size or tile size). */
+export function unitFactor(prod: Prod | undefined, from: string, to: string): number | undefined {
+  if (from === to) return 1;
+  const pcs = prod?.pack?.pcs, packM2 = prod?.pack?.m2 ?? (pcs && prod?.actual_mm ? pcs * prod.actual_mm.w * prod.actual_mm.h / 1e6 : undefined);
+  const pieceM2 = prod?.actual_mm ? prod.actual_mm.w * prod.actual_mm.h / 1e6 : packM2 && pcs ? packM2 / pcs : undefined;
+  const m2: Record<string, number | undefined> = { m2: 1, pack: packM2, pcs: pieceM2 };   // m² in one unit
+  const a = m2[from], b = m2[to];
+  return a && b ? b / a : undefined;
 }
 
 /** Net, VAT per rate, gross and unpriced count of a set of rows (the whole estimate, or a stage slice of it – #849). */
