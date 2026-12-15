@@ -95,7 +95,7 @@ export interface RuntimeSnapshotEx extends RuntimeSnapshot {
 }
 
 export interface ShadowResult { component: ComponentId; items: ImpactReport['items']; problemsAdded: ImpactReport['problemsAdded']; text: string }
-export interface LastImpact { changeset: Changeset; report: ImpactReport; summary: ImpactSummary; pinnedDependents: ComponentId[]; lockedChanged: ComponentId[]; costDelta: number }
+export interface LastImpact { changeset: Changeset; report: ImpactReport; summary: ImpactSummary; pinnedDependents: ComponentId[]; lockedChanged: ComponentId[]; costDelta: number; /** #901: other items this change left without the element they use (e.g. a deleted room) */ orphaned?: ComponentId[] }
 
 /** Past version opened read-only (?at=, E08-F02-S02). */
 export interface PastView { version: string; at?: string; message?: string; state: ProjectState; result: EngineResult }
@@ -849,7 +849,17 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     if (head !== o.baseCommit) {
       // another workspace (or an import) moved the branch: fine as long as this workspace's files are untouched
       const now = await readWorkspaceFiles(head, o.ws);
-      if (!sameFiles(now, o.baseFiles)) throw new Error(`Workspace ${o.ws} was changed elsewhere since it was opened – reopen it to rebase the draft`);
+      if (!sameFiles(now, o.baseFiles)) {
+        // #925: nothing of this tab to write ("Don't save" put it back to its saved version) – not a failed save: the
+        // tab follows the newer version; changes waiting to be reconciled stay as they are
+        if (!opts.name && !diff(o.base, o.state).length) {
+          const base = upgradeState(deserializeState(o.ws, now));
+          Object.assign(o, { baseCommit: head, baseFiles: now, base, state: base, mid: base, undo: [], redo: [], savedAt: 0 });
+          changed();
+          return { version: head };
+        }
+        throw new Error(`Workspace ${o.ws} was changed elsewhere since it was opened – reopen it to rebase the draft`);
+      }
       o.baseCommit = head;
     }
     const snapState = o.state, snapUndo = o.undo.length;
@@ -1251,7 +1261,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       // cost delta: measures in PLN / zł, before → after this changeset – of items it did not edit itself (typing a
       // price into the cost estimate is the change you meant, not a consequence)
       const costDelta = measures.filter(m => /PLN|zł/i.test(m.unit) && !touched.has(m.component)).reduce((s, m) => s + ((m.after ?? 0) - (m.before ?? 0)), 0);
-      return { changeset: a.changeset, report, summary: summarizeImpact(report, o.state, measures), pinnedDependents, lockedChanged, costDelta };
+      const orphaned = [...new Set(report.problemsAdded.filter(p => p.id.includes(':filter-empty:') && !touched.has(p.component)).map(p => p.component))];
+      return { changeset: a.changeset, report, summary: summarizeImpact(report, o.state, measures), pinnedDependents, lockedChanged, costDelta, orphaned };
     },
     // ZIP of one workspace: export/import bodies are a lazy chunk (transfer.ts), off the boot chunk
     exportWorkspaceZip: async () => (await import('./transfer')).workspaceZip(need().state, { store, branch, blobs, registry }),

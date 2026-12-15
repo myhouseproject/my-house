@@ -291,6 +291,26 @@ const FLOWS = {
     return { ws, threeLoadedAfterSwitch: three.length > 0 };
   },
 
+  // #937: the History page's export section says what its button does (this workspace only) and points to the
+  // full backup in Settings
+  async 'history-export'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'exporting is computer work' };
+    const ws = await startTemplate(page, base, 'new-house', undefined, { stay: true });
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/history`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-testid="chg-bundle-h"]', { timeout: 15000 });
+    const { head, lead, buttons } = await page.evaluate(() => {
+      const h = document.querySelector('[data-testid="chg-bundle-h"]'), sec = h.closest('section');
+      return { head: h.textContent, lead: sec.textContent, buttons: [...sec.querySelectorAll('button')].map(b => b.textContent) };
+    });
+    if (!/this workspace/i.test(head) || /all workspaces/i.test(head)) throw new Error(`heading does not match the export: ${head}`);
+    if (!buttons.some(b => /Export this workspace/.test(b))) throw new Error(`no "Export this workspace" button under it: ${buttons.join(' | ')}`);
+    if (!/this workspace only/i.test(lead)) throw new Error('the text does not say it holds this workspace only');
+    if (!(await page.$('[data-testid="chg-backup-all"] button'))) throw new Error('no way to the full backup in Settings');
+    await page.click('[data-testid="chg-backup-all"] button');
+    await page.waitForFunction(() => location.hash.startsWith('#/settings'), { timeout: 10000 });
+    return { ws };
+  },
+
   // #940: within one build the New item gallery offers the same item types on every load and in every workspace;
   // "Ready-made sets" sits under its own Templates heading after the nine categories.
   async 'gallery-stable'(page, base, vp) {

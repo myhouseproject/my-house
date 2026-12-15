@@ -82,7 +82,9 @@ export default function CostsEditor(props: EditorProps) {
   const frame = frameOf(props);
   const ro = !!frame?.readOnly;
   const part = CostsPart.parse(readPart<CostsPart>(component.parts, PART) ?? {});
-  const e = useMemo(() => estimate(part, inputs), [part, inputs]);
+  // #874: a Finishes line's scope is a surface of the floor plan – group and name it by the item it comes from
+  const e = useMemo(() => { const x = estimate(part, inputs), via = new Map(component.component.connectors.map(k => [k.id, k.source.component]));
+    return { ...x, rows: x.rows.map(r => (r.via && via.get(r.via) ? { ...r, source: via.get(r.via)! } : r)) }; }, [part, inputs, component.component.connectors]);
   const run = (type: string, payload: unknown, label?: string) => { if (!ro) dispatch(type, payload as Json, label ? { label } : undefined); };
   const nameOf = (id: string) => project.components[id]?.component.name ?? id;
   const groups = useMemo(() => {

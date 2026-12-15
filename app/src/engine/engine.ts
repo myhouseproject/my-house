@@ -219,7 +219,7 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
   let current: AbortController | null = null;
   let externals: ExternalProvider | null = null;
 
-  async function project(srcContract: DataContract | undefined, payload: unknown, raw: Hash, c: Connector, problems: Problem[], target: ComponentId):
+  async function project(srcContract: DataContract | undefined, payload: unknown, raw: Hash, c: Connector, problems: Problem[], target: ComponentId, srcName?: string):
     Promise<{ payload: unknown; hash: Hash }> {
     const f = c.filter;
     if (!f) return { payload, hash: raw };
@@ -229,8 +229,10 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
         const want = new Set(f.urns.map(frag));
         const picked = recs.filter(r => want.has(frag(srcContract.key!(r))));
         if (picked.length === 0) {
+          // #901: plain words – the element this item was set to (usually a room) was deleted in its source
           problems.push({ id: `${target}:filter-empty:${c.id}`, severity: 'warning', component: target,
-            message: `connector ${c.id}: element filter matches no records in ${c.source.component}.${c.source.port}` });
+            message: `The element this item uses (such as its room) is no longer in ${srcName ?? c.source.component}; it was probably deleted.`,
+            hint: `Undo the delete in ${srcName ?? c.source.component}, or choose another one for this item.` });
         }
         return { payload: withPath(payload, srcContract.collection, picked), hash: await hashValue({ projected: srcContract.id, records: picked }) };
       }
@@ -306,7 +308,7 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
             ? { verdict: 'blocked', required, reason: `upstream ${ck.srcId}.${c.source.port} is ${f}` }
             : { verdict: 'incomplete', required, reason: (srcComp && isPlanned(srcComp, registry.get(srcComp.type.id))) || f === 'planned' ? `upstream ${ck.srcId} is planned` : `upstream ${ck.srcId}.${c.source.port} has no output` };
         } else {
-          const cur0 = await project(ck.srcContract, ck.adapters?.length ? adapt(src.payload, ck.adapters) : src.payload, src.hash, c, problems, id);
+          const cur0 = await project(ck.srcContract, ck.adapters?.length ? adapt(src.payload, ck.adapters) : src.payload, src.hash, c, problems, id, state.components[c.source.component]?.component.name);
           const mapped = ck.fieldMap ? applyFieldMapping(ck.srcContract, ck.fieldMap, cur0.payload, c.mapping, { sourceName: `${ck.srcId}.${c.source.port}` }) : undefined;
           if (mapped && !mapped.ok) {
             const reason = fieldMapMessage(mapped, c.target.port);
