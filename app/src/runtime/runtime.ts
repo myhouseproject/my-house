@@ -115,6 +115,10 @@ export interface Runtime extends ProjectRuntime {
   restoreFrom(version: string, component: ComponentId): Promise<void>;
   /** Rebase conflict resolution (E07-F03-S02): keep mine = re-apply the changeset on the current state; take theirs = drop it. */
   resolveConflict(changesetId: string, choice: 'mine' | 'theirs'): void;
+  /** #870: apply the choices for several conflicts at once, oldest first (so keeping the change that creates an item
+   *  comes before keeping the changes made in it). A kept change that still does not apply stays listed with its new
+   *  reason; the failures are returned. Conflicts without a choice stay listed. */
+  resolveConflicts(choices: Record<string, 'mine' | 'theirs'>): { id: string; error: string }[];
   /** Review connectors whose source moved since acceptance (needs update). */
   staleConnectors(): StaleConnector[];
   /** true while the open workspace was opened without its stored draft (nothing saved until a real edit). */
@@ -1059,6 +1063,28 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     changed();
   }
 
+  function resolveConflicts(choices: Record<string, 'mine' | 'theirs'>): { id: string; error: string }[] {
+    const o = need();
+    const sorted = [...o.conflicted].sort((a, b) => String(a.changeset.at).localeCompare(String(b.changeset.at)));
+    const failures: { id: string; error: string }[] = [], left: Open['conflicted'] = [];
+    for (const c of sorted) {
+      const choice = choices[c.changeset.id];
+      if (!choice) { left.push(c); continue; }
+      if (choice === 'theirs' || !c.changeset.commands.length) continue;
+      try {
+        const r = applyChangeset(o.state, c.changeset, bus);
+        o.state = r.state; o.undo = [...o.undo, r.applied]; o.redo = clearRedoFor(o.redo, r.applied);
+      } catch (e) {
+        const error = (e as Error)?.message ?? String(e);
+        failures.push({ id: c.changeset.id, error }); left.push({ ...c, error });
+      }
+    }
+    o.conflicted = o.conflicted.map(c => left.find(x => x.changeset.id === c.changeset.id)).filter((c): c is Open['conflicted'][number] => !!c);
+    if (!o.conflicted.length) emit({ error: null });
+    changed();
+    return failures;
+  }
+
   // ---------- refresh all (E06-F02-S08, E02-F02-S05) ----------
 
   function staleConnectors(): StaleConnector[] {
@@ -1278,7 +1304,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       const res = lastEval?.state === o.state ? lastEval.result : await engine.evaluate(o.state, registry);
       return verifyDeps(o.state, registry, res);
     },
-    historyOf, versionDiff, loadAt, restoreFrom, resolveConflict, staleConnectors, planRefreshAll, applyRefreshAll,
+    historyOf, versionDiff, loadAt, restoreFrom, resolveConflict, resolveConflicts, staleConnectors, planRefreshAll, applyRefreshAll,
     draftSkipped: () => readOnlySaved,
     dispatchTo(from, component, type, payload, opts) {
       const o = need();
