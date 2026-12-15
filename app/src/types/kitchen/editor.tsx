@@ -11,7 +11,8 @@ import { Drawing2DView, FocusMark, IK_ICON, type IkAdapter, type IkCaps, type Ik
 import { type Analysis, type LRun, type LUnit, analyze } from './compute';
 import { type Pt, centroid, dot, nearestWall, roomAt, sub } from './kit';
 import { roomForPurpose } from './rooms';
-import { hoodPlan } from './hood';
+import { hoodAt, hoodPlan } from './hood';
+import { runGroup, worktopPieces, worktopSummary } from './listing';
 import { STYLES, styleById } from '../../kernel/interiors/styles';
 import { DEFAULT_RATES } from './price';
 import { RATE_KEYS, kitchenChip, kitchenPrice, money, rateLabel } from './priceView';
@@ -33,6 +34,7 @@ export default function KitchenEditor(props: EditorProps) {
   const a = useMemo(() => analyze(part, inputs), [part, inputs]);
   const [roomId, setRoomId] = useState<string | undefined>(undefined);
   const [view, setView] = useState('plan');
+  const [worktop, setWorktop] = useState(false);
   const kitchen = roomForPurpose(a.ctx.rooms, 'kitchen');
   const sel0 = roomId ?? kitchen?.id ?? '*';
   const room = a.ctx.rooms.find(r => r.id === sel0);
@@ -47,7 +49,7 @@ export default function KitchenEditor(props: EditorProps) {
     const bad = a.findings.find(f => (f.item === x.unit.id || f.item === lr.run.id) && f.severity !== 'info');
     const c = centroid(x.footprint);
     return {
-      id: x.unit.id, urn: urn(x.unit.id), label: nameOf(x), group: `Run ${lr.run.id} · wall ${lr.run.wall}${x.row === 'upper' ? ' · wall units' : ''}`,
+      id: x.unit.id, urn: urn(x.unit.id), label: nameOf(x), group: runGroup(lr, x.row === 'upper'),
       footprint: x.footprint, at: c, front: lr.wall?.n, wall: x.row === 'upper',
       ...(bad ? { tone: bad.severity === 'error' ? 'err' as const : 'warn' as const } : {}),
       ...(x.row === 'base' && lr.zone && lr.units.find(u => u.row === 'base')?.unit.id === x.unit.id ? { zone: lr.zone, zoneBad: a.findings.some(f => f.code === 'clearance' && f.item === lr.run.id) } : {}),
@@ -91,6 +93,12 @@ export default function KitchenEditor(props: EditorProps) {
         grouped('kitchen.setRun', { id: lr.run.id, start }, g, `Insert ${UNIT_LABEL[type].en}`);
         grouped('kitchen.insertUnit', { run: lr.run.id, type, width, id, index }, g, `Insert ${UNIT_LABEL[type].en}`);
         return ok(lr.run.start - width < 0 ? `${UNIT_LABEL[type].en} ${width} added at the start of run ${lr.run.id} – the wall ends there, so the row moved ${fmt(width - lr.run.start)} mm.` : `${UNIT_LABEL[type].en} ${width} added at the start of run ${lr.run.id}; the other units stay where they are.`, id);
+      }
+      if (type === 'hood') {   // #862: a second hood never pushes the units already there (the first hood) along
+        const plan = hoodAt(lr, index, { id, width });
+        if (typeof plan === 'string') return fail(plan);
+        for (const c of plan) grouped(c.type, c.payload, g, `Insert ${UNIT_LABEL[type].en}`);
+        return ok(`${UNIT_LABEL[type].en} ${width} added to run ${lr.run.id}; the other units stay where they are.`, id);
       }
       run('kitchen.insertUnit', { run: lr.run.id, type, width, id, index }, `Insert ${UNIT_LABEL[type].en}`);
       return ok(`${UNIT_LABEL[type].en} ${width} added to run ${lr.run.id}.`, id);
@@ -137,7 +145,16 @@ export default function KitchenEditor(props: EditorProps) {
     grouped('kitchen.insertUnit', { run: u.lr.run.id, type, width: Number(w), id: nid, ...(row === u.x.row ? { index: i } : {}) }, g, `Replace ${nameOf(u.x)}`);
     return ok(`${nameOf(u.x)} replaced by ${UNIT_LABEL[type].en} ${w}.`, nid);
   };
-  const focusWorktop = () => { props.select([]); frame?.openPane?.('props'); };
+  // #844: the Worktop command opens the worktop section on top of Properties, whatever is selected (it used to clear
+  // the selection and change nothing visible when Properties already showed the kitchen)
+  const focusWorktop = () => {
+    setWorktop(true); frame?.openPane?.('props');
+    frame?.report?.(worktopSummary(a), {});
+    if (typeof requestAnimationFrame === 'undefined') return;
+    let tries = 0;
+    const go = () => { const el = document.querySelector<HTMLElement>('[data-testid="kt-worktop"] input'); if (el) el.focus(); else if (++tries < 10) requestAnimationFrame(go); };
+    requestAnimationFrame(go);
+  };
   // usability round 4: the order list was only reachable through search › Schedule › Template › Shopping list
   const orderList = () => {
     const ws = component.component.workspace, me = component.component.id;
@@ -187,7 +204,13 @@ export default function KitchenEditor(props: EditorProps) {
       run('kitchen.insertUnit', { run: u.lr.run.id, type: u.x.unit.type, width: u.x.unit.width, id: nid, row: u.x.row, index: u.lr.run[u.x.row].findIndex(x => x.id === id) + 1 }, `Duplicate ${nameOf(u.x)}`);
       return ok(`${nameOf(u.x)} duplicated.`, nid);
     },
-    props: (o, ctx) => { const u = o ? unitOf(o.id) : undefined; return u ? <UnitProps x={u.x} lr={u.lr} readOnly={ctx.readOnly} mode={ctx.mode} run={run} /> : <PartProps part={part} a={a} readOnly={ctx.readOnly} run={run} />; },
+    props: (o, ctx) => {
+      const u = o ? unitOf(o.id) : undefined;
+      return <>
+        {worktop && <WorktopProps part={part} a={a} readOnly={ctx.readOnly} run={run} close={() => setWorktop(false)} />}
+        {u ? <UnitProps x={u.x} lr={u.lr} readOnly={ctx.readOnly} mode={ctx.mode} run={run} /> : <PartProps part={part} a={a} readOnly={ctx.readOnly} run={run} />}
+      </>;
+    },
     partSubtitle: 'Cabinet runs and system dimensions',
     views: [{ value: 'plan', label: 'Plan' }, { value: 'fronts', label: 'Fronts' }], view, setView,
     renderView: () => <section data-testid="kt-fronts"><h2>Fronts</h2>{(outputs.elevation as { items?: unknown[] } | undefined)?.items?.length ? <Drawing2DView d={outputs.elevation as never} label="Front elevation of the cabinet runs" /> : <StateView kind="empty" compact text="No cabinets yet – place them in the Plan view." />}</section>,
@@ -239,6 +262,19 @@ function KitchenPriceSection({ part, a, readOnly, run }: { part: KitchenPart; a:
       {RATE_KEYS.map(k => <NumberField key={k} label={rateLabel(k)} value={part.settings.prices?.[k] ?? DEFAULT_RATES[k]} min={0} disabled={readOnly} onCommit={v => run('kitchen.setSettings', { prices: { ...(part.settings.prices ?? {}), [k]: v } }, `Rate: ${rateLabel(k)}`)} />)}
     </PropsSection>
   </>;
+}
+
+/** #844: the worktop – thickness and the worktop pieces of each run (lengths come from the base units under it). */
+function WorktopProps({ part, a, readOnly, run, close }: { part: KitchenPart; a: Analysis; readOnly: boolean; run(type: string, p: unknown, l?: string): void; close(): void }) {
+  const pieces = worktopPieces(a);
+  return <PropsSection tier="main" title="Worktop">
+    <div data-testid="kt-worktop" data-ik-focus="">
+      <NumberField label="Worktop thickness" value={part.settings.worktop} min={1} disabled={readOnly} onCommit={v => run('kitchen.setSettings', { worktop: v }, 'Worktop thickness')} />
+    </div>
+    {pieces.length ? <ul>{pieces.map(p => <li key={p.key}><span>{p.label}</span><span>{fmt(p.length)} mm</span></li>)}</ul>
+      : <p className="ik-muted">No worktop yet – it is laid over the base units of a run.</p>}
+    <Button size="sm" variant="ghost" onClick={close}>Close</Button>
+  </PropsSection>;
 }
 
 function PartProps({ part, a, readOnly, run }: { part: KitchenPart; a: Analysis; readOnly: boolean; run(type: string, p: unknown, l?: string): void }) {

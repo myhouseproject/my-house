@@ -268,7 +268,7 @@ async function renderRunningEffects(el: unknown): Promise<void> {
 }
 
 /** Render the editor with a capturing frame; returns the last chrome it declared (null = none). */
-export async function captureChrome(Editor: unknown, props: EditorProps, mode: 'basic' | 'pro'): Promise<{ chrome: EditorChrome | null }> {
+export async function captureChrome(Editor: unknown, props: EditorProps, mode: 'basic' | 'pro', spy?: Partial<EditorFrame>): Promise<{ chrome: EditorChrome | null }> {
   const { createElement } = await import('react');
   let chrome: EditorChrome | null = null;
   const frame: EditorFrame = {
@@ -277,6 +277,7 @@ export async function captureChrome(Editor: unknown, props: EditorProps, mode: '
     prefs: { units: 'mm', density: 'comfortable', touch: false, keyboard: 'default' },
     beginInteraction: () => undefined, endInteraction: () => undefined, dispatchGrouped: () => undefined, notify: () => undefined,
     setChrome: c => { if (c) chrome = c; }, mode, openPane: () => undefined, report: () => undefined, onReveal: () => () => undefined,
+    ...spy,
   };
   try { await renderRunningEffects(createElement(Editor as never, { ...props, frame } as never)); } catch { /* render errors are reported by 'editor render' */ }
   return { chrome };
