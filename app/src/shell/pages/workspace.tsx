@@ -236,7 +236,7 @@ function CustomWorkflows() {
 
 // ---------- changes ----------
 function ChangesTab() {
-  const { t, snap, runtime, overlays } = useShell();
+  const { t, snap, runtime, overlays, navigate } = useShell();
   const [hist, setHist] = useState<{ id: string; message: string; at: string }[] | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const bundleImport = useBundleImport(ws => toast({ text: t('wsp.imported', { list: ws.join(', ') }), tone: 'success' }), err => toast({ text: (err as Error).message, tone: 'danger' }));
@@ -257,8 +257,10 @@ function ChangesTab() {
         {hist === null ? <Skeleton rows={2} /> : <ChangesPanel />}
       </section>
       <section className="ds-card sh-section">
-        <h2 className="ds-h3">{t('chg.bundle')}</h2>
+        {/* #937: this section exports the open workspace only; the full backup lives in Settings › Data */}
+        <h2 className="ds-h3" data-testid="chg-bundle-h">{t('chg.bundle')}</h2>
         <p className="ds-hint" style={{ margin: 0 }}>{t('chg.bundleLead')}</p>
+        <p className="ds-hint" style={{ margin: 0 }} data-testid="chg-backup-all">{t('chg.backupAll')} <Button size="sm" variant="ghost" onClick={() => navigate(R.settings())}>{t('chg.backupAllGo')}</Button></p>
         <div className="ds-row">
           <Button icon={I.download} onClick={() => void downloadBundle(runtime).then(() => toast({ text: t('wsp.exported') }))}>{t('wsp.export')}</Button>
           <Button icon={I.upload} onClick={() => fileRef.current?.click()}>{t('wsp.import')}</Button>
