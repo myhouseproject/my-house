@@ -98,7 +98,7 @@ export function setEndPoint(e: Edit, w: Wall2, k: EndKey, P: V, ctx: ApplyContex
 /** After the walls in `moved` changed position: every end joined to them (old frames `before`) is extended or
  *  trimmed along its own line to the moved wall's new reference line; L corners also set the moved wall's end to
  *  the corner (non-perpendicular corners). `skip`: walls that must not be changed. */
-export function followMoved(e: Edit, before: Map<string, Fr>, moved: ReadonlySet<string>, skip: ReadonlySet<string> = new Set()): void {
+export function followMoved(e: Edit, before: Map<string, Fr>, moved: ReadonlySet<string>, skip: ReadonlySet<string> = new Set(), skipSeparators: ReadonlySet<string> = new Set()): void {
   const after = framesOf(e.touch('walls').done(), e.ctx.component.settings);
   const fixed = new Set([...moved, ...skip]);
   for (const id of moved) {
@@ -111,6 +111,30 @@ export function followMoved(e: Edit, before: Map<string, Fr>, moved: ReadonlySet
       if (!P) continue;
       setEndPoint(e, j.wall, j.end, P, e.ctx);
       if (j.kind === 'L' && j.corner && !near(endPt(f1, j.corner), P, 0.05)) setEndPoint(e, m, j.corner, P, e.ctx);
+    }
+  }
+  followSeparators(e, before, after, moved, skipSeparators);
+}
+
+/** Room separators ending on a moved wall follow it (#861): the end slides along the separator's own line to the
+ *  wall's new position, keeping its distance from the wall's reference line (it usually ends on a face). An end
+ *  belongs to the nearest wall within SEP_REACH mm of the end, by the old frames. `skip`: separators moved as a whole. */
+const SEP_REACH = 400;
+export function followSeparators(e: Edit, before: Map<string, Fr>, after: Map<string, Fr>, moved: ReadonlySet<string>, skip: ReadonlySet<string> = new Set()): void {
+  for (const sp of e.pp.rooms.separators) {
+    if (skip.has(sp.id)) continue;
+    for (const k of ['a', 'b'] as const) {
+      const at = sp[k] as V, other = sp[k === 'a' ? 'b' : 'a'] as V;
+      let best: { id: string; d: number } | undefined;
+      for (const [id, g] of before) { if (!g.ok) continue; const d = distToSeg(at, g.a, g.b); if (d <= SEP_REACH && (!best || d < best.d)) best = { id, d }; }
+      if (!best || !moved.has(best.id)) continue;
+      const g = before.get(best.id)!, f1 = after.get(best.id);
+      if (!f1?.ok) continue;
+      const n0: V = [-g.d[1], g.d[0]], n1: V = [-f1.d[1], f1.d[0]], off = dot(sub(at, g.a), n0);
+      const P = intersect(other, sub(at, other), [f1.a[0] + n1[0] * off, f1.a[1] + n1[1] * off], f1.d);
+      if (!P || near(P, at, 0.05)) continue;
+      sp[k] = [r1(P[0]), r1(P[1])];
+      e.touch('rooms');
     }
   }
 }
