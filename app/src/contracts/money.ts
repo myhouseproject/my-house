@@ -58,6 +58,19 @@ export const BudgetV1_1 = defineContract({
   statusOf: statusOfCollection('lines'),
   description: 'Priced quantity lines with VAT and construction stage, and totals (PLN).',
 });
+// ---------- Budget@1.2.0 (#873) ----------
+// Additive: `excluded` – the quantity lines the user left out of the estimate ('<component>#<line id>'), so a
+// shopping list fed by the same quantities leaves them out too.
+export const BudgetSchemaV1_2 = BudgetSchemaV1_1.extend({ excluded: z.array(z.string()).optional() });
+export const BudgetV1_2 = defineContract({
+  id: 'Budget', version: '1.2.0', schema: BudgetSchemaV1_2, collection: 'lines', key: keyBy('id'),
+  statusOf: statusOfCollection('lines'),
+  description: 'Priced quantity lines with VAT and construction stage, totals (PLN), and the lines left out of the estimate.',
+});
 export const COSTS_CHANGELOG: Record<string, { version: string; note: string }> = {
   Budget: { version: '1.1.0', note: 'Additive (cost estimate): optional line `vatRate`, `vat` and `stage`; optional `totals.vat`.' },
+};
+/** Applied as a second entry after COSTS_CHANGELOG. */
+export const BUDGET_1_2_CHANGELOG: Record<string, { version: string; note: string }> = {
+  Budget: { version: '1.2.0', note: 'Additive (#873): optional `excluded` – quantity lines left out of the estimate, so the shopping list leaves them out too.' },
 };

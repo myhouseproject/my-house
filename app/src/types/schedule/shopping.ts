@@ -29,7 +29,8 @@ function sourceFor(scope: string[], fallback?: string): { component: string; ele
 /** `sources[i]` is the component behind `quantities[i]` (for rows whose lines name no element). */
 /** `rooms`: URNs of the rooms in the connected room table – a line on a room's surface ('…#R01.S2') belongs to that
  *  room, and in a one-room workspace every line does (round 8: the bathroom's tiles and fixtures said "whole house"). */
-export function shoppingRows(quantities: QuantitiesIn[], located: Located[], products: ShopProduct[], sources: (string | undefined)[] = [], rooms: string[] = []): Row[] {
+/** `excluded`: lines left out of the cost estimate ('<component>#<line id>', Budget@1.2) – left out here too (#873). */
+export function shoppingRows(quantities: QuantitiesIn[], located: Located[], products: ShopProduct[], sources: (string | undefined)[] = [], rooms: string[] = [], excluded: ReadonlySet<string> = new Set()): Row[] {
   // rooms: full URN where we know one (a short 'R01' from a point is mapped to the one full URN ending in '#R01')
   const fullRooms = new Map<string, string[]>();
   for (const l of located) if (l.room.includes('#')) { const k = short(l.room), v = fullRooms.get(k) ?? []; if (!v.includes(l.room)) fullRooms.set(k, [...v, l.room]); }
@@ -41,7 +42,8 @@ export function shoppingRows(quantities: QuantitiesIn[], located: Located[], pro
   const find = (id?: string) => (id ? products.find(p => p.urn === id || p.id === id || p.urn.endsWith(`#${id}`) || p.urn.endsWith(`/${id}`)) : undefined);
   const rows: Row[] = [];
   quantities.forEach((q, qi) => {
-    const lines = (q.lines ?? []).filter(l => l.qty > 0);
+    const left = (l: { id: string; scope: string[] }) => { const c = sourceFor(l.scope, sources[qi])?.component; return c !== undefined && excluded.has(`${c}#${l.id}`); };
+    const lines = (q.lines ?? []).filter(l => l.qty > 0 && !left(l));
     // per product: the unit that gets costed – the newest price among the units this input has lines in
     const costUnit = new Map<string, string | undefined>();
     for (const l of lines) if (l.product && !costUnit.has(l.product)) {
