@@ -19,7 +19,11 @@ type Outputs = Record<string, Record<string, unknown> | undefined>;
 const contractId = (c: string) => c.split('@')[0];
 
 export interface JoinFit { turn: 0 | 90 | 180 | 270; move: Pt; /** largest difference of the outlines' sizes (mm) */ sizeDiff: number }
-export interface JoinPlan { commands: Cmd[]; fit: JoinFit; moved: ComponentId[]; binned: ComponentId[]; /** the room's own ceiling height, now on the house room (it was measured or typed for this room) */ height?: { from?: number; to: number } }
+export interface JoinPlan { commands: Cmd[]; fit: JoinFit; moved: ComponentId[]; binned: ComponentId[];
+  /** #881: the room's doors and windows the house room lacked, added onto its walls (labels of the own room) */
+  openingsAdded: string[];
+  /** #881: the room's doors and windows that do not fit any house wall – lost by the join (ask first) */
+  openingsLost: string[]; /** the room's own ceiling height, now on the house room (it was measured or typed for this room) */ height?: { from?: number; to: number } }
 
 const geoOf = (outputs: Outputs, plan: ComponentId): RoomGeo[] => {
   const o = outputs[plan];
@@ -158,6 +162,30 @@ export function planJoinHouse(state: ProjectState, outputs: Outputs, registry: T
   const { score: _s, ...fit } = ok.map(c => ({ c, n: opsMatched(c) })).sort((x, y) => y.n - x.n || x.c.score - y.c.score)[0].c;
   if (fit.sizeDiff > 500 || Math.abs(polygonArea(ownRoom.polygon as Pt[]) - polygonArea(houseRoom.polygon as Pt[])) > 2e6) throw new Error('room.join.errSize');
   const walls = mapWalls(ownRoom, houseRoom, fit);
+  // #881: a door or window of the own room that the house room does not have goes onto the house wall it sits on
+  // (same place along the wall, same width, sill and head), instead of going to the bin with the own walls
+  const openingCmds: Cmd[] = [], openingsAdded: string[] = [], openingsLost: string[] = [];
+  {
+    const sol = (outputs[house]?.level as { solution?: { walls?: { id: string; a: Pt; b: Pt }[]; openings?: { id: string }[] } } | undefined)?.solution;
+    const taken = new Set((sol?.openings ?? []).map(o => o.id));
+    const PFX: Record<string, string> = { window: 'O', door: 'D', passage: 'PR', niche: 'NI' };
+    const fresh = (kind: string) => { const pf = PFX[kind] ?? 'O'; let n = 1; while (taken.has(`${pf}${n}`)) n++; taken.add(`${pf}${n}`); return `${pf}${n}`; };
+    for (const o of ownRoom.openings ?? []) {
+      if (walls.has(`#op:${o.id}`)) continue;
+      const m = o.wall ? walls.get(o.wall) : undefined, hs = m && houseRoom.walls.find(h => h.id === m.label);
+      const hw = m?.host ? sol?.walls?.find(w => w.id === m.host) : undefined;
+      if (!m || !hs || !hw) { openingsLost.push(o.label || o.id); continue; }
+      const at = (u: number): Pt => [hs.a[0] + hs.dir[0] * (u + m.du), hs.a[1] + hs.dir[1] * (u + m.du)];
+      const wl = Math.hypot(hw.b[0] - hw.a[0], hw.b[1] - hw.a[1]), wd: Pt = [(hw.b[0] - hw.a[0]) / wl, (hw.b[1] - hw.a[1]) / wl];
+      const along = (q: Pt) => (q[0] - hw.a[0]) * wd[0] + (q[1] - hw.a[1]) * wd[1];
+      const s0 = along(at(o.u0)), s1 = along(at(o.u1)), start = Math.min(s0, s1), width = Math.abs(s1 - s0);
+      if (start < 0 || start + width > wl || width < 1) { openingsLost.push(o.label || o.id); continue; }
+      const id = fresh(o.kind);
+      openingCmds.push({ type: 'floorplan.addOpening', target: `${state.workspace.id}/${house}`, payload: { id, host: hw.id, kind: o.kind, along: Math.round(start * 10) / 10, width: Math.round(width * 10) / 10, sill: o.sill, head: o.head } });
+      walls.set(`#op:${o.id}`, { label: id, du: 0, len: 0, hostLen: 0 });
+      openingsAdded.push(o.label || o.id);
+    }
+  }
   const misses = new Set<string>();
   const ctx = { ownRoom: ownRoom.id, houseRoom: houseRoom.id, ownPrefix: `${ws}/${own}#`, housePrefix: `${ws}/${house}#`, walls, fit, misses };
 
@@ -171,7 +199,7 @@ export function planJoinHouse(state: ProjectState, outputs: Outputs, registry: T
   const reads = (cid: ComponentId) => state.components[cid].component.connectors.filter(k => k.source.component === own || ownModels.includes(k.source.component));
   const consumers = live.filter(c => c.component.id !== own && c.component.id !== house && !sharedModels.includes(c.component.id) && reads(c.component.id).length).map(c => c.component.id);
 
-  const commands: Cmd[] = [];
+  const commands: Cmd[] = [...openingCmds];
   const binned: ComponentId[] = [own];
   for (const cid of sharedModels) {
     const ks = state.components[cid].component.connectors;
@@ -241,5 +269,5 @@ export function planJoinHouse(state: ProjectState, outputs: Outputs, registry: T
   }
   if (misses.size) throw new Error('room.join.errWalls');
   for (const cid of binned) commands.push({ type: 'core.deleteComponent', target: `${ws}/${cid}`, payload: {} });
-  return { commands, fit, moved, binned, ...(height ? { height } : {}) };
+  return { commands, fit, moved, binned, openingsAdded, openingsLost, ...(height ? { height } : {}) };
 }
