@@ -52,6 +52,10 @@ export interface EditorFrame {
   readonly highlight: Urn[];
   /** Past version (?at=) or no edit rights: the editor must not dispatch. */
   readonly readOnly: boolean;
+  /** An edit attempt was blocked because the editor is read-only (#845): the host says why – "You are in View mode.
+   *  Select Edit to change this item." with an Edit action, or that a past version cannot be changed. Optional:
+   *  editors fall back to their own message. */
+  blocked?(): void;
   readonly focusMode: boolean;
   readonly prefs: DisplayPrefs;
   /** Drag preview (E06-F02-S05): between begin and end, propagation is coalesced to animation frames. */

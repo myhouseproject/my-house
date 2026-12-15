@@ -74,13 +74,18 @@ export function assembly(ctx: Pick<ComputeContext, 'workspace' | 'componentId'>,
 // ───────────── outputs ─────────────
 export function surfaces(a: Assembly, datum: ModelPart['surfaceDatum']): SurfaceSet {
   const out: Surface[] = [];
-  for (const L of a.building.levels) for (const f of L.surfaces) {
-    const holes = f.openings.map(o => o.outline as P2[]);
-    out.push({
-      urn: a.urn(L.level.id, f.urn), room: a.urn(L.level.id, f.room), kind: f.kind, polygon2d: f.outline as P2[], frame3d: f.frame, holes,
-      openings: f.openings.map(o => { const xs = o.outline.map(p => p[0]), ys = o.outline.map(p => p[1]); const x = Math.min(...xs), y = Math.min(...ys); return { urn: a.urn(L.level.id, o.id), x, y, w: r1(Math.max(...xs) - x), h: r1(Math.max(...ys) - y) }; }),
-      grossArea_m2: f.grossArea_m2.v, netArea_m2: f.netArea_m2.v, perimeter_m: f.perimeter_m.v, datum, status: f.status,
-    });
+  for (const L of a.building.levels) {
+    const names = new Map(L.rooms.map(r => [r.id, r.name?.trim() ?? '']));
+    for (const f of L.surfaces) {
+      const holes = f.openings.map(o => o.outline as P2[]);
+      const roomName = names.get(f.room);
+      out.push({
+        urn: a.urn(L.level.id, f.urn), room: a.urn(L.level.id, f.room), kind: f.kind, polygon2d: f.outline as P2[], frame3d: f.frame, holes,
+        openings: f.openings.map(o => { const xs = o.outline.map(p => p[0]), ys = o.outline.map(p => p[1]); const x = Math.min(...xs), y = Math.min(...ys); return { urn: a.urn(L.level.id, o.id), x, y, w: r1(Math.max(...xs) - x), h: r1(Math.max(...ys) - y) }; }),
+        grossArea_m2: f.grossArea_m2.v, netArea_m2: f.netArea_m2.v, perimeter_m: f.perimeter_m.v, datum, status: f.status,
+        ...(roomName ? { roomName } : {}),
+      });
+    }
   }
   const s = weakest(out.map(x => x.status));
   return { surfaces: out, ...(s ? { status: s } : {}) };

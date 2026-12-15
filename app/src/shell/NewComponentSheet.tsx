@@ -1,10 +1,11 @@
 // New component: 3-step sheet Type → Inputs → Details (ux.md §4.6, E01-F04-S03). Every step except Type is
-// skippable; the Inputs step preselects the single obvious source per port by contract compatibility.
+// skippable. Item model (owner 2026-12-14): creating an item is never blocked (#751) and never links it on its own
+// (#752) – the Inputs step preselects nothing; a link is made only for an input the user picks (an existing item, or
+// "Build new", which creates the providing item and opens it with the way back).
 import { bindUndo, bindUndoSince } from './undoBind';
 import { useEffect, useMemo, useState } from 'react';
 import type { ComponentId } from '../core/model';
 import type { RuntimeSnapshotEx } from '../runtime/runtime';
-import { storeyLinkCommands } from '../sdk/storeys';
 import { connectReason } from '../core/runtime';
 import type { ComponentTypePlugin, InputPortDecl } from '../sdk/plugin';
 import { Banner, Button, Dialog, I, Input, Pill, Select, cx, useToast } from '../sdk/ui/kit';
@@ -21,7 +22,8 @@ import { sourceBindingsFor } from './editor/sourceSlot';
 import { NewItemGallery, itemDescription, rememberRecentItem } from './NewItemGallery';
 import { kindOfCardId } from './rooms/kinds';
 import { loadCommandBodies } from '../sdk/define';
-import { LOGICAL_ITEMS, catalogWiring, hasRoomFor, isRoomTool, kindForTool, sameRoomTool, placementsWiring, planNewRoom, roomInputOf, roomSettingsOf, surfacesWiring, type RoomSource } from './rooms/plan';
+import { kindForTool, placementsWiring, planNewRoom, roomSettingsOf, type RoomSource } from './rooms/plan';
+import { builderFor } from './firstOpen';
 import { roomsOf } from './typeTemplates';
 import type { StringKey } from './i18n';
 
@@ -43,7 +45,6 @@ export function NewComponentSheet() {
   /** No-duplication rule (owner 2026-12-12): a room card in a workspace that already has rooms asks which room it is
    *  (the house's walls are used, not drawn again); an interior item with no room anywhere offers "Create room walls". */
   const [roomPick, setRoomPick] = useState<string | null>(null);
-  const [noRoom, setNoRoom] = useState<string>('');
   const toast = useToast();
   const plugin = type ? registry.get(type) : undefined;
   const live = s.liveComponents();
@@ -77,7 +78,7 @@ export function NewComponentSheet() {
       toast({ text: p.label, action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
       preset?.onCreated?.(p.tool);
       overlays.closeNew();
-      setRoomPick(null); setNoRoom(''); setBusy(false);
+      setRoomPick(null); setBusy(false);
       navigate(R.component(state.workspace.id, p.tool, src ? undefined : { dialog: 'room' }));
     } catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); setBusy(false); }
   };
@@ -85,51 +86,28 @@ export function NewComponentSheet() {
   const pickType = (id: string) => {
     if (kindOfCardId(id)) { void createRoom(id); return; }
     const pl = registry.get(id); if (!pl) return;
-    // an item that stands in a room, with no room anywhere in the workspace, is not created loose
-    // (only against the workspace the item goes into; create() checks again after opening another one)
-    if (snap.current && (!preset?.ws || preset.ws === snap.current.workspace.id) && !hasRoomFor(snap.current, registry, id)) { setNoRoom(id); return; }
     setType(id);
     setStartMode(pl.manifest.capabilities.some(c => c === 'editor2d' || c === 'editor3d') ? 'draw' : 'form');
+    // #752: nothing is preselected – only the source the user started from ("new item from this output") is used
     const ch: Choice = {};
-    const ri = roomInputOf(registry, id), inRoom = !!ri;
-    let usedSource = false;
-    for (const p of pl.manifest.ports.inputs) {
-      if (preset?.source && !usedSource && contractsCompatible(preset.source.contract, p.contract)) { ch[p.name] = `${preset.source.component}::${preset.source.port}`; usedSource = true; continue; }
-      // an item that stands in a room never reads another room's tool by default (Pro can still pick one)
-      const roomsFrom = ri && ch[ri.name] ? ch[ri.name].split('::')[0] : undefined;
-      const cs = candidates(p).filter(c => !inRoom || !snap.current || !isRoomTool(snap.current, registry, c.comp)
-        || sameRoomTool(snap.current, registry, snap.outputs as never, c.comp, roomsFrom));
-      const suggested = pl.manifest.suggestedSources?.find(x => x.port === p.name);
-      const bySuggestion = suggested ? cs.filter(c => live.find(l => l.component.id === c.comp)?.component.type.id === suggested.fromType && c.value.endsWith('::' + suggested.fromPort)) : [];
-      ch[p.name] = bySuggestion.length === 1 ? bySuggestion[0].value : cs.length === 1 ? cs[0].value : '';
-    }
-    // usability round 4: an input that takes several storeys (levels, rooms) reads every floor plan by default, so a
-    // 3D model or a room table covers the whole house instead of one storey (a room table fed by the building model
-    // keeps that source)
-    for (const p of pl.manifest.ports.inputs) {
-      if (!ch[p.name] && isQty(p) && candidates(p).length > 1) { ch[p.name] = ALL_PLANS; continue; }
-      if (ch[p.name] || !/n$/.test(p.cardinality ?? '') || (p.name !== 'rooms' && p.name !== 'levels')) continue;
-      if (p.name === 'rooms' && ch.semantic) continue;
-      // round 7: with a second 3D model (or a model plus a plan) in the workspace the room table had no single
-      // candidate and stayed empty ("Connect the building model in Dependencies"); the floor plans are the obvious source
-      const plans = planSources(p);
-      if (plans.length > 1) ch[p.name] = ALL_PLANS;
-      else if (plans.length === 1) ch[p.name] = plans[0].value;
+    if (preset?.source) {
+      const p = pl.manifest.ports.inputs.find(x => contractsCompatible(preset.source!.contract, x.contract));
+      if (p) ch[p.name] = `${preset.source.component}::${preset.source.port}`;
     }
     setChoice(ch);
     const base = L(pl.manifest.name);
     const taken = new Set(live.map(l => l.component.name));
     let n = base, i = 2; while (taken.has(n)) n = `${base} ${i++}`;
     setName(n);
-    // Basic goes straight to the name: the obvious sources are already chosen. The connection step shows only when a
-    // required input has several candidates and none is obvious (or always in Pro).
-    const unsure = pl.manifest.ports.inputs.some(p => p.required && !ch[p.name] && candidates(p).length !== 1);
-    setStep(pl.manifest.ports.inputs.length && (s.prefsState.mode === 'pro' || unsure) ? 2 : 3);
+    // #751: an item that needs another item as input asks where it comes from (an existing item, Build new, or start
+    // blank); Pro always shows the inputs. An item with nothing to choose goes straight to its name.
+    const asks = pl.manifest.ports.inputs.some(p => !ch[p.name] && (candidates(p).length > 0 || (isRequired(p) && !!builderFor(registry, p.contract))));
+    setStep(pl.manifest.ports.inputs.length && (s.prefsState.mode === 'pro' || asks) ? 2 : 3);
   };
 
   useEffect(() => {
     if (!preset) return;
-    setShowAll(false); setFolder(preset.folder ?? ''); setBusy(false); setType(''); setChoice({}); setStep(1); setRoomPick(null); setNoRoom('');
+    setShowAll(false); setFolder(preset.folder ?? ''); setBusy(false); setType(''); setChoice({}); setStep(1); setRoomPick(null);
     if (preset.type) pickType(preset.type);
   }, [preset]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -149,13 +127,11 @@ export function NewComponentSheet() {
     setBusy(true);
     try {
       if (preset.ws && ws?.id !== preset.ws) await runtime.openWorkspace(preset.ws);
-      { const st = runtime.getSnapshot().current;
-        if (st && !hasRoomFor(st, registry, type)) { setNoRoom(type); setStep(1); setBusy(false); return; } }
       const undoFrom = runtime.getSnapshot().undo.length;
       const before = new Set(Object.keys(runtime.getSnapshot().current?.components ?? {}));
       const id: ComponentId = runtime.createComponent({ type, name: name.trim(), folder: folder || undefined, ...(type === 'myhouse.floorplan' ? { settings: nextStorey(runtime.getSnapshot(), name.trim()) } : {}) });
       for (const [port, v] of Object.entries(choice)) {
-        if (!v || v === ALL_PLANS) continue;
+        if (!v || v === ALL_PLANS || v === BUILD_NEW) continue;
         const [component, srcPort] = v.split('::');
         const req = { target: { component: id, port }, source: { component, port: srcPort } };
         const chk = runtime.canConnect(req);
@@ -171,16 +147,7 @@ export function NewComponentSheet() {
           if (runtime.canConnect(req).ok) runtime.connect(req);
         }
       }
-      // usability round 2: when the workspace has no Catalog yet, an item that takes products gets one (with the basic
-      // products) and uses it. With a Catalog present, the source picker above already offered it (and "None" stays None).
-      { const st = runtime.getSnapshot().current;
-        const hasLib = !!st && Object.values(st.components).some(c => !c.component.lifecycle.deleted && c.component.type.id === 'myhouse.library');
-        if (st && !hasLib) { const cmds = catalogWiring(st, registry, id, type, t('cat.title')).filter(c => c.type !== 'core.connect' || !choice[((c.payload as { connector: { target: { port: string } } }).connector.target.port)]);
-          if (cmds.length) runtime.transact(t('cat.created'), cmds as never); } }
-      // tiles lie on the drawn walls: a 3D model of the floor plans gives them the surfaces (no room typed twice)
-      { const st = runtime.getSnapshot().current, cmds = st ? surfacesWiring(st, registry, id, type, t('new.houseModel')) : [];
-        if (cmds.length) runtime.transact(t('new.surfacesLinked'), cmds as never); }
-      // what it places shows on the floor plan of its room (the house plan, not only the item's own view)
+      // the room the user picked: what the item places shows on that room's floor plan(s) (a consequence of the pick)
       { const st = runtime.getSnapshot().current, cmds = st ? placementsWiring(st, registry, id, type) : [];
         if (cmds.length) runtime.transact(t('new.onPlan'), cmds as never); }
       if (preset.consumer) {
@@ -190,10 +157,16 @@ export function NewComponentSheet() {
         if (chk.ok) runtime.connect(req);
         else toast({ text: `${t('new.notConnected')} ${connectReason(chk, locale)}`.trim(), tone: 'danger' });
       }
-      // a new storey joins the room tables and 3D models that already read the other floor plans (round 5)
-      if (type === 'myhouse.floorplan') {
-        const st = runtime.getSnapshot().current, links = st ? storeyLinkCommands(st as never, type, id, st.workspace.id) : [];
-        if (links.length) runtime.transact(t('new.storeyLinked'), links as never);
+      // "Build new" (#751): the item that provides the input is created, linked, and opened with the way back
+      let builder: ComponentId | undefined;
+      for (const p of plugin.manifest.ports.inputs) {
+        if (choice[p.name] !== BUILD_NEW || builder) continue;
+        const b = builderFor(registry, p.contract); if (!b) continue;
+        const bpl = registry.get(b.type)!;
+        const bname = t('first.builtFor', { type: L(bpl.manifest.name), item: name.trim() });
+        builder = runtime.createComponent({ type: b.type, name: bname, folder: folder || undefined });
+        const req = { target: { component: id, port: p.name }, source: { component: builder, port: b.port } };
+        if (runtime.canConnect(req).ok) runtime.connect(req);
       }
       rememberRecentItem(type);
       // usability round 3: say which helper items came along (testers found a Catalog they never asked for)
@@ -203,7 +176,8 @@ export function NewComponentSheet() {
       preset.onCreated?.(id);
       close();
       const wsId = preset.ws ?? runtime.getSnapshot().current?.workspace.id;
-      if (openAfter && wsId) {
+      if (builder && wsId) navigate(R.component(wsId, builder, { from: id }));
+      else if (openAfter && wsId) {
         if (startMode === 'yaml') navigate(R.component(wsId, id, { dialog: 'text' }));
         else if (startMode === 'form') navigate(R.component(wsId, id, { pane: 'props' }));
         else if (startMode === 'capture') navigate(R.capture(type));
@@ -214,9 +188,6 @@ export function NewComponentSheet() {
     } catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); setBusy(false); }
   };
 
-  // an item that stands in a room is never created without one: with several rooms to choose from, a choice is needed
-  const ri = plugin ? roomInputOf(registry, type) : undefined;
-  const roomMissing = !!ri && ri.contract.startsWith('RoomSet') && !choice[ri.name] && !LOGICAL_ITEMS.has(type);   // the electrical scheme needs no room
   const steps: [1 | 2 | 3, string][] = [[1, t('new.step.type')], [2, t('new.step.inputs')], [3, t('new.step.details')]];
   const noWs = !ws && !preset.ws;
   const footer = (
@@ -225,8 +196,8 @@ export function NewComponentSheet() {
       <span className="ds-grow" />
       {!isPhone && <Button onClick={close}>{t('c.cancel')}</Button>}
       {step === 2 && <Button onClick={() => setStep(3)}>{t('c.next')}</Button>}
-      {!isPhone && step >= 2 && <Button disabled={!name.trim() || busy || noWs || roomMissing} onClick={() => create(false)}>{t('new.create')}</Button>}
-      {step >= 2 && <Button variant="primary" iconRight={I.chevronRight} loading={busy} disabled={!name.trim() || noWs || roomMissing} data-testid="new-create-open" onClick={() => create(true)}>{t('new.createOpen')}</Button>}
+      {!isPhone && step >= 2 && <Button disabled={!name.trim() || busy || noWs} onClick={() => create(false)}>{t('new.create')}</Button>}
+      {step >= 2 && <Button variant="primary" iconRight={I.chevronRight} loading={busy} disabled={!name.trim() || noWs } data-testid="new-create-open" onClick={() => create(true)}>{t('new.createOpen')}</Button>}
     </>
   );
 
@@ -240,19 +211,7 @@ export function NewComponentSheet() {
       {noWs && <Banner tone="warning" glyph="⚠">{t('new.workspaceFirst')}</Banner>}
       {preset.source && <Banner tone="accent" glyph="→">{t('cv.quickAdd', { port: preset.source.port })}</Banner>}
 
-      {step === 1 && noRoom && (() => {
-        const pl = registry.get(noRoom);
-        return (
-          <div className="sh-noroom" data-testid="new-no-room">
-            <Banner tone="warning" glyph="⚠">{t('new.noRoom', { item: pl ? L(pl.manifest.name) : noRoom })}</Banner>
-            <div className="ds-row">
-              <Button variant="primary" loading={busy} data-testid="new-create-room-walls" onClick={() => void createRoom(noRoom, undefined, true)}>{t('new.createRoomWalls')}</Button>
-              <Button variant="ghost" onClick={() => setNoRoom('')}>{t('c.back')}</Button>
-            </div>
-          </div>
-        );
-      })()}
-      {step === 1 && !noRoom && roomPick && (
+      {step === 1 && roomPick && (
         <div className="sh-roompick" data-testid="new-room-pick">
           <p className="ds-caps">{t('new.whichRoom')}</p>
           <p className="ds-hint">{t('new.whichRoomD')}</p>
@@ -272,7 +231,7 @@ export function NewComponentSheet() {
           </div>
         </div>
       )}
-      {step === 1 && !noRoom && !roomPick && <>
+      {step === 1 && !roomPick && <>
         {(preset.source || preset.consumer) && <label className="sh-check"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} /> {t('c.all')}</label>}
         <NewItemGallery types={types} onPick={pickType} roomCards={preset.source || preset.consumer ? false : undefined} extra={!preset.source && !preset.consumer ? (
           <TemplatePicker registry={registry} state={snap.current} outputs={snap.outputs} locale={locale} onRun={async (e, opts) => {
@@ -301,24 +260,30 @@ export function NewComponentSheet() {
         <div className="sh-inputs">
           {/* acceptance-5: Basic shows what a homeowner needs – required inputs and the ones already filled; the rest of
               the wiring is listed in Pro */}
-          {plugin.manifest.ports.inputs.filter(p => s.prefsState.mode === 'pro' || p.required || choice[p.name]).map(p => {
+          {plugin.manifest.ports.inputs.filter(p => s.prefsState.mode === 'pro' || isRequired(p) || choice[p.name] || candidates(p).length > 0).map(p => {
             const cs = candidates(p);
+            const req = isRequired(p), b = req ? builderFor(registry, p.contract) : undefined;
+            // #751: a needed input offers use an existing item, build new, or start blank (the default: nothing linked)
+            const options = [
+              { value: '', label: req ? t('first.blank') : t('c.none') },
+              ...(/n$/.test(p.cardinality ?? '') && allSources(p).length > 1 ? [{ value: ALL_PLANS, label: allLabel(p) }] : []),
+              ...cs.map(c => ({ value: c.value, label: t('first.useExisting', { name: c.label }) })),
+              ...(b ? [{ value: BUILD_NEW, label: t('first.buildNew', { type: L(registry.get(b.type)!.manifest.name) }) }] : []),
+            ];
             return (
-              <div key={p.name} className="sh-inputrow">
+              <div key={p.name} className="sh-inputrow" data-testid={`new-input-${p.name}`}>
                 <div className="sh-inputrow__label">
-                  <PortLabel contract={p.contract} label={L(p.label)} fill={choice[p.name] ? 'filled' : p.required ? 'ring' : 'hollow'} />
-                  <Pill tone={p.required ? 'warning' : 'neutral'}>{p.required ? t('new.required') : t('new.optional')}</Pill>
+                  <PortLabel contract={p.contract} label={L(p.label)} fill={choice[p.name] ? 'filled' : req ? 'ring' : 'hollow'} />
+                  <Pill tone={req ? 'warning' : 'neutral'}>{req ? t('new.required') : t('new.optional')}</Pill>
                 </div>
-                {cs.length ? (
-                  <Select label={L(p.label)} hideLabel value={choice[p.name] ?? ''} onChange={v => setChoice({ ...choice, [p.name]: v })} placeholder={t('c.none')} options={[...(/n$/.test(p.cardinality ?? '') && allSources(p).length > 1 ? [{ value: ALL_PLANS, label: allLabel(p) }] : []), ...cs.map(c => ({ value: c.value, label: c.label }))]} />
-                ) : <p className="ds-hint" style={{ margin: 0 }}>{t('new.noneYet')}</p>}
+                {options.length > 1
+                  ? <Select label={L(p.label)} hideLabel value={choice[p.name] ?? ''} onChange={v => setChoice({ ...choice, [p.name]: v })} options={options} />
+                  : <p className="ds-hint" style={{ margin: 0 }}>{t('new.noneYet')}</p>}
               </div>
             );
           })}
         </div>
-        {s.prefsState.mode !== 'pro' && plugin.manifest.ports.inputs.some(p => !p.required && !choice[p.name]) && <p className="ds-hint" data-testid="new-more-inputs">{t('new.moreInPro', { n: plugin.manifest.ports.inputs.filter(p => !p.required && !choice[p.name]).length })}</p>}
-        {roomMissing && <p className="ds-hint" data-testid="new-pick-room">{t('new.pickRoom')}</p>}
-        {Object.values(choice).some(Boolean) && <p className="ds-hint">✓ {t('new.suggested')}</p>}
+        {s.prefsState.mode !== 'pro' && plugin.manifest.ports.inputs.some(p => !isRequired(p) && !choice[p.name] && !candidates(p).length) && <p className="ds-hint" data-testid="new-more-inputs">{t('new.moreInPro', { n: plugin.manifest.ports.inputs.filter(p => !isRequired(p) && !choice[p.name] && !candidates(p).length).length })}</p>}
       </>}
 
       {step === 3 && plugin && <>
@@ -337,7 +302,7 @@ export function NewComponentSheet() {
           <div className="ds-row">{Object.entries(choice).filter(([, v]) => v).map(([port, v]) => {
             const decl = plugin.manifest.ports.inputs.find(p => p.name === port)!;
             const src = live.find(l => l.component.id === v.split('::')[0]);
-            return <Pill key={port} tone="accent" glyph="→">{L(decl.label)} {t('new.from', { name: v === ALL_PLANS ? allLabel(decl) : src?.component.name ?? v })}</Pill>;
+            return <Pill key={port} tone="accent" glyph="→">{L(decl.label)} {t('new.from', { name: v === ALL_PLANS ? allLabel(decl) : v === BUILD_NEW ? t('first.new') : src?.component.name ?? v })}</Pill>;
           })}</div>
         )}
       </>}
@@ -348,6 +313,10 @@ export function NewComponentSheet() {
 /** Usability round 4: a second floor plan is the next storey up (its own id, its name, above the highest one),
  *  not another "Ground floor" at 0 m that the room table and the 3D model merge with the first. */
 const ALL_PLANS = '*all-floor-plans';
+/** "Build new" (#751): create the item that provides this input. */
+const BUILD_NEW = '*build-new';
+/** An input the item cannot work without (it shows a warning until linked). */
+const isRequired = (p: InputPortDecl) => !!p.required || p.cardinality === '1' || p.cardinality === '1..n';
 type Snap = RuntimeSnapshotEx;
 export function nextStorey(snap: Snap, name: string): Record<string, string | number> {
   const st = snap.current; if (!st) return {};

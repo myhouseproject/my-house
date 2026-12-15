@@ -41,6 +41,8 @@ export interface PlanPropsInput {
   select(ids: string[]): void;
   heights: RoomHeight[];
   roomMeta(id: string): { use: string; ventilation?: 'gravity' | 'mechanical' | 'none' };
+  /** INT-FIN-009: the room's floor finish from a connected Finishes item, and how to open it on that floor. */
+  floorFinish?(id: string): { text?: string; open?(): void };
   sourceOf?(id: string, param: string): { label: string; onJump?(): void } | undefined;
   explain?(id: string, field?: string): void;
   north: { deg: number; set?(deg: number): void };
@@ -121,6 +123,7 @@ function RoomProps(p: PlanPropsInput & { id: string }) {
   const h = p.heights.find(x => x.room === r.id);
   const param = p.params.get(r.id)?.clearHeight;
   const why = h ? heightWhy(param, p.sol.level.ceiling.v, h.value, 'en') : undefined;
+  const fin = p.floorFinish?.(r.id);
   const commitName = (blur: boolean) => { const n = draft.current.commit(r.name, blur); redraw(); if (n && !p.readOnly) p.emit({ type: 'floorplan.setRoom', payload: { room: r.id, name: n } }); };
   return <>
     <FieldHeader title={r.name || r.id} kind={r.id}><ProvenanceGlyph status={r.status} locale={locale} variant="glyph" /><WhyButton explain={p.explain && (() => p.explain!(r.id, 'area_m2'))} urn={r.id} locale={locale} /></FieldHeader>
@@ -135,6 +138,8 @@ function RoomProps(p: PlanPropsInput & { id: string }) {
       {h && <NumberField label="Height" value={h.value} unit={p.units} locale={locale} min={1} max={20000} allowRelative readOnly={p.readOnly} {...{ [FOCUS_ATTR]: 'height' }}
         hint={why && <span className="fp-height-why" data-testid="fp-height-why" data-basis={why.source === 'level/ceiling' ? 'level' : 'room'}>{why.derivation.charAt(0).toUpperCase() + why.derivation.slice(1)}.</span>}
         onCommit={(v, i) => p.emit(setHeightCommand([r.id], i.relative ? h.value + v : v, i.expression), typedStatus(param))} />}
+      {fin && <FieldRow label="Floor finish" value={<span className="fp-floor-finish" data-testid="fp-floor-finish">{fin.text ?? (fin.open ? 'Not chosen yet' : 'Not chosen yet – add a Finishes item for this room')}
+        {fin.open && <> <Button size="sm" variant="ghost" onClick={fin.open} data-testid="fp-floor-finish-open">{fin.text ? 'Change' : 'Choose'}</Button></>}</span>} />}
     </PropsSection>
     <p className="ds-hint">Outline and area follow the walls – move a wall and the area updates.</p>
     <PropsSection tier="more" kind="room" marked={!!meta.ventilation || !!h?.override}>

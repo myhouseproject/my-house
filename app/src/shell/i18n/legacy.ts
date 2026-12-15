@@ -77,7 +77,6 @@ export const LEGACY = {
   'new.step.details': ['Szczegóły', 'Details'],
   'new.change': ['Zmień', 'Change'],
   'new.inputsLead': ['Opcjonalne – możesz podłączyć później.', 'Optional – you can connect later.'],
-  'new.suggested': ['Zaproponowano automatycznie na podstawie obszaru roboczego. Sprawdź albo wyczyść.', 'Suggested from your workspace. Review or clear.'],
   'new.moreInPro': ['{n} innych połączeń – w trybie Pro.', '{n} more optional connections are listed in Pro mode. You can connect them later.'],
   'new.noneYet': ['Brak źródła – zostaw puste albo utwórz je później.', 'None yet – leave empty or create one later.'],
   'new.noInputs': ['Ten typ nie ma wejść.', 'This item uses no other item.'],

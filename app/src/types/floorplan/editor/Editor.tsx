@@ -40,6 +40,7 @@ import { stairsOf } from '../stairs';
 import { furnitureOf } from '../furniture';
 import { furnitureConnectors } from './furnitureLinks';
 import { floorTilesOf } from '../finishes';
+import { floorFinishOf } from './floorFinish';
 import { stairItems } from './stairs';
 import { measureLines, measurementItems, rescaleOf, underlayBounds, underlayItems, underlayPages, underlayVectors, unionBox, type Affine } from './overlays';
 import { alongUnit, elementIds, frame as wallFrame, kindIndex, openingOf, planBounds, prunedSelection, roomOf, wallOf } from './plan';
@@ -120,6 +121,8 @@ export default function FloorplanEditor(props: EditorProps) {
   // ───────── messages: results → status bar (frame.report), problems → the host's single message ─────────
   const [localMsg, setLocalMsg] = useState<string | null>(null);   // only without a host frame (tests, standalone)
   const say = useStableFn((m: string, tone: 'neutral' | 'warning' | 'danger' = 'warning') => { if (frame) frame.notify(m, tone); else setLocalMsg(m); });
+  /** An edit attempt while read-only (#845): the host says why (View mode → Edit), else the past-version text. */
+  const blocked = useStableFn(() => { if (frame?.blocked) frame.blocked(); else say(READ_ONLY_TEXT); });
 
   // ───────── solution ─────────
   const base: PlanSolution = useMemo(() => {
@@ -291,13 +294,13 @@ export default function FloorplanEditor(props: EditorProps) {
     catch (e) { say(`That did not work: ${e instanceof Error ? e.message : String(e)}`, 'danger'); }
   }, [dispatch, say, typesOwner]);
   const emit = useCallback((raw: Emitted, status?: Status) => {
-    if (readOnlyRef.current) { say(READ_ONLY_TEXT); return; }
+    if (readOnlyRef.current) { blocked(); return; }
     const { cmd, claim, expression } = prepare(raw, status), payload = cmd.payload;
     const r = resistanceOf(parts, cmd.type, payload, status === 'measured' ? { status: 'measured' } : undefined);
     if (r) { setPending({ cmd, expression, status, reason: r === 'measured' ? 'This value was measured on site.' : 'This value belongs to an ordered element.' }); return; }
     send(cmd, claim);
   }, [parts, send, say]);
-  const sendChecked = useCallback((cmd: Emitted, claim: ClaimInput) => { if (readOnlyRef.current) { say(READ_ONLY_TEXT); return; } send(cmd, claim); }, [send, say]);
+  const sendChecked = useCallback((cmd: Emitted, claim: ClaimInput) => { if (readOnlyRef.current) { blocked(); return; } send(cmd, claim); }, [send, say]);
   const decide = (choice: ResistDecision) => { const p = pending; setPending(null); if (p && choice !== 'cancel') send(p.cmd, claimForIntent(choice, p.expression)); };
 
   // ───────── tools ─────────
@@ -350,6 +353,7 @@ export default function FloorplanEditor(props: EditorProps) {
       setPreviewCmd(c);
     },
     readOnly: () => readOnlyRef.current,
+    blocked: () => blocked(),
     options: () => live.current.opts,
     notify: m => say(m),
     locale: () => live.current.locale,
@@ -380,7 +384,7 @@ export default function FloorplanEditor(props: EditorProps) {
   const selectTool = tools.select as SelectTool;
   const [box, setBox] = useState<{ seed: string; key: number; field?: number } | null>(null);
   const activate = useStableFn((id: ToolId, preset?: 'door' | 'window') => {
-    if (readOnly && id !== 'select') { say(READ_ONLY_TEXT); return; }
+    if (readOnly && id !== 'select') { blocked(); return; }
     if (preset) setOpts(o => (o.opening.kind === preset ? o : { ...o, opening: (preset === 'door' ? DEFAULT_DOOR : OPENING_PRESETS.find(x => x.kind === preset)) ?? o.opening }));
     else if (id === 'opening') setOpts(o => (o.opening.kind === 'door' ? o : { ...o, opening: DEFAULT_DOOR }));
     tool.cancel(); setPreviewCmd(null); setBox(null); setToolId(id); kb.current.reset();
@@ -473,7 +477,7 @@ export default function FloorplanEditor(props: EditorProps) {
   const nudge = (dx: number, dy: number, step: number) => {
     const group = `nudge:${selRef.current.join(',')}`;
     const go = (cmd: Emitted) => {
-      if (readOnlyRef.current) { say(READ_ONLY_TEXT); return; }
+      if (readOnlyRef.current) { blocked(); return; }
       if (frame?.dispatchGrouped && !resistanceOf(parts, cmd.type, cmd.payload)) frame.dispatchGrouped(cmd.type, cmd.payload as Json, group, { label: `Moved ${selRef.current.join(', ')}` });
       else emit(cmd);
     };
@@ -723,6 +727,11 @@ export default function FloorplanEditor(props: EditorProps) {
       else cmds.forEach(c => emit(c));
     },
     roomMeta: (id: string) => roomMeta(parts, id),
+    floorFinish: (id: string) => {
+      const f = floorFinishOf(props.inputs, `${ws}/${compId}`, id);
+      const src = f && component.component.connectors.find(k => k.id === f.connectorId)?.source.component;
+      return { text: f?.text, open: src && props.openComponent ? () => props.openComponent!(src, [`${ws}/${compId}#${id}.F`]) : undefined };
+    },
     explain: props.explain ? (id: string, field?: string) => props.explain!(urn(id), field) : undefined,
     north: { deg: planNorthDeg(settings), ...(readOnly ? {} : { set: setNorth }) },
     tool: drawingTool ? { id: drawingTool, opts, wallTypes, set: (o: Partial<ToolOptions>) => setOpts(x => ({ ...x, ...o })), chooseType: () => { typeChosen.current = true; } } : undefined,

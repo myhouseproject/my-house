@@ -35,6 +35,8 @@ export interface PlanToolCtx {
   dimensions?(): import('../display').DrivingDimView[];
   /** Past version / no rights: tools must not edit. */
   readOnly?(): boolean;
+  /** An edit attempt while read-only (#845): tell the user why and how to get to Edit. */
+  blocked?(): void;
   /** Sign of `moveOpening.delta` for a move along the host direction a→b (corner / world datum, R1-A). */
   alongSign?(id: string): 1 | -1;
   /** Wall tool, first click of a chain: let the editor pick the default wall type for this start point
