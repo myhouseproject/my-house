@@ -1,4 +1,5 @@
-// INT-FIN-009: the room's floor finish read from the connected Finishes item (active option only).
+// INT-FIN-009 / #929: the room's floor finish read from the Finishes items (active option only) – connected to the
+// plan or, as usual, only to the building model.
 import { describe, expect, it } from 'vitest';
 import { floorFinishOf } from './floorFinish';
 
@@ -12,13 +13,17 @@ describe('INT-FIN-009 floor finish of a room', () => {
     fl('w/plan#R01.S1', 'A', [{ kind: 'paint' }]),
     fl('w/other#R02.F', 'A', [{ kind: 'carpet' }]),
   ]);
-  it('reads the active option of this plan\'s room floor, with the Finishes connector', () => {
-    expect(floorFinishOf({ finishes: [{ connectorId: 'c-fin', payload: p }] }, 'w/plan', 'R01')).toEqual({ connectorId: 'c-fin', text: 'Tiles' });
-    expect(floorFinishOf({ finishes: [{ connectorId: 'c-fin', payload: { ...p, options: [{ id: 'A', name: 'A', active: false }, { id: 'B', name: 'B', active: true }] } }] }, 'w/plan', 'R01'))
-      .toEqual({ connectorId: 'c-fin', text: 'Boards – laminate' });
+  it('reads the active option of this plan\'s room floor, with the Finishes item it comes from', () => {
+    expect(floorFinishOf([{ source: 'finishes', payload: p }], 'w/plan', 'R01')).toEqual({ source: 'finishes', text: 'Tiles' });
+    expect(floorFinishOf([{ source: 'finishes', payload: { ...p, options: [{ id: 'A', name: 'A', active: false }, { id: 'B', name: 'B', active: true }] } }], 'w/plan', 'R01'))
+      .toEqual({ source: 'finishes', text: 'Boards – laminate' });
   });
-  it('a room no Finishes item covers: the first connected Finishes item, no text; nothing connected: undefined', () => {
-    expect(floorFinishOf({ finishes: [{ connectorId: 'c-fin', payload: p }] }, 'w/plan', 'R02')).toEqual({ connectorId: 'c-fin' });
-    expect(floorFinishOf({}, 'w/plan', 'R01')).toBeUndefined();
+  it('#929: a Finishes item wired only to the building model (not to the plan) still gives the finish', () => {
+    const other = { source: 'empty-finishes', payload: layout([]) };
+    expect(floorFinishOf([other, { source: 'kitchen-finishes', payload: p }], 'w/plan', 'R01')).toEqual({ source: 'kitchen-finishes', text: 'Tiles' });
+  });
+  it('a room no Finishes item covers: the first Finishes item, no text; no Finishes item: undefined', () => {
+    expect(floorFinishOf([{ source: 'finishes', payload: p }], 'w/plan', 'R02')).toEqual({ source: 'finishes' });
+    expect(floorFinishOf([], 'w/plan', 'R01')).toBeUndefined();
   });
 });

@@ -12,8 +12,8 @@ export type ViewMode = 'plan' | 'plan-wall' | 'unfolded' | 'split' | '3d' | 'dol
 export const VIEW_MODES: ViewMode[] = ['plan', 'plan-wall', 'unfolded', 'split', '3d', 'dollhouse'];
 /** Modes that show the 3D model (the 3D engine loads only for these). */
 export const MODES_3D: ReadonlySet<ViewMode> = new Set(['split', '3d', 'dollhouse']);
-/** Modes built so far; the others are listed but not offered yet. */
-export const VIEW_MODES_READY: ReadonlySet<ViewMode> = new Set(['plan', 'split', '3d', 'dollhouse']);
+/** Modes that need a selected room (#824): only Unfolded room; Plan + wall asks for one only to step through walls. */
+export const ROOM_MODES: ReadonlySet<ViewMode> = new Set(['unfolded']);
 
 /** Item categories that get the switcher: Building, Installations and Interior design. */
 const CATS = new Set(['building', 'services', 'interiors']);
@@ -25,7 +25,7 @@ export const hasViewModes = (state: ProjectState | null | undefined, registry: T
 
 export function viewModeOf(settings: Record<string, unknown> | undefined): ViewMode {
   const v = settings?.[VIEW_MODE_KEY];
-  return typeof v === 'string' && (VIEW_MODES as string[]).includes(v) && VIEW_MODES_READY.has(v as ViewMode) ? v as ViewMode : 'plan';
+  return typeof v === 'string' && (VIEW_MODES as string[]).includes(v) ? v as ViewMode : 'plan';
 }
 
 const live = (state: ProjectState) => Object.values(state.components).filter(c => !c.component.lifecycle.deleted);

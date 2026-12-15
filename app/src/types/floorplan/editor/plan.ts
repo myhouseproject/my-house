@@ -36,13 +36,14 @@ export const roomOf = (sol: PlanSolution, id: string) => sol.rooms.find(r => r.i
 
 const parallel = (a: WallFrame, b: WallFrame) => Math.abs(Math.abs(dot(a.dir, b.dir)) - 1) < 1e-6;
 
-/** Facing neighbour on each side of a wall: the nearest parallel wall whose span overlaps, and the clear distance. */
-export interface Neighbour { side: -1 | 1; wall: SolvedWall; otherSide: -1 | 1; distance: number; at: Pt; to: Pt }
-export function neighbours(sol: PlanSolution, w: SolvedWall): Neighbour[] {
+/** Facing neighbour on each side of a wall: the nearest parallel wall whose span overlaps, and the clear distance
+ *  between the finish faces – the room size, as the room shows it (#905; a wall without finish layers: its core). */
+export interface Neighbour { side: -1 | 1; wall: SolvedWall; otherSide: -1 | 1; distance: number; at: Pt; to: Pt; face: 'core' | 'finish' }
+export function neighbours(sol: PlanSolution, w: SolvedWall, face: 'core' | 'finish' = 'finish'): Neighbour[] {
   const f = frame(w), out: Neighbour[] = [];
   for (const side of [-1, 1] as const) {
     let best: Neighbour | null = null;
-    const myFace = faceOffset(w, side);
+    const myFace = faceOffset(w, side, face);
     for (const o of sol.walls) {
       if (o.id === w.id || o.group === w.group && Math.abs(dot(sub(o.a, w.a), f.n)) < 0.5) continue;
       const g = frame(o);
@@ -53,12 +54,12 @@ export function neighbours(sol: PlanSolution, w: SolvedWall): Neighbour[] {
       const off = dot(sub(o.a, w.a), f.n);                 // reference line offset of o along w's normal
       if (side * off <= 0) continue;
       const same = dot(g.n, f.n) > 0 ? 1 : -1, otherSide = (-side * same) as -1 | 1;
-      const otherFace = off + same * faceOffset(o, otherSide);
+      const otherFace = off + same * faceOffset(o, otherSide, face);
       const d = side * (otherFace - myFace);
       if (d < 0) continue;
       if (!best || d < best.distance) {
         const t = (lo + hi) / 2, base = add(w.a, mul(f.dir, t));
-        best = { side, wall: o, otherSide, distance: d, at: add(base, mul(f.n, myFace)), to: add(base, mul(f.n, otherFace)) };
+        best = { side, wall: o, otherSide, distance: d, at: add(base, mul(f.n, myFace)), to: add(base, mul(f.n, otherFace)), face };
       }
     }
     if (best) out.push(best);

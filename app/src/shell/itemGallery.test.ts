@@ -35,6 +35,9 @@ describe('item inputs and outputs (#753)', () => {
     const offered = () => groupTypes(createBuiltinRegistry().list()).map(g => [g.id, g.types.map(p => p.manifest.id)]);
     expect(offered()).toEqual(offered());
     expect(offered().flatMap(([, ids]) => ids as string[]).length).toBeGreaterThan(20);
+    // no built type is ever dropped: the gallery offers exactly the build's non-planned types (Muse, PR 948)
+    const built = createBuiltinRegistry().list().filter(p => p.manifest.maturity !== 'planned').map(p => p.manifest.id).sort();
+    expect(offered().flatMap(([, ids]) => ids as string[]).sort()).toEqual(built);
     expect(groupTypes(createBuiltinRegistry().list()).flatMap(g => g.types).some(p => p.manifest.maturity === 'planned')).toBe(false);
   });
 });

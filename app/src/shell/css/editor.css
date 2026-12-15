@@ -242,3 +242,7 @@
 /* skip button: invisible until it has the keyboard focus */
 .ev2-skipcanvas { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 .ev2-skipcanvas:focus { position: sticky; bottom: 8px; z-index: 20; display: block; width: auto; height: auto; margin: 8px 16px; padding: 6px 12px; border: 1px solid var(--accent); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); font: 13px var(--font-ui); box-shadow: var(--focus-ring); }
+.sh-wallview { display: flex; flex-direction: column; min-height: 0; overflow: auto; background: var(--surface); }
+.sh-wallview__bar { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-2); border-bottom: 1px solid var(--line); }
+.sh-wallview__draw { flex: 1; min-height: 0; padding: var(--s-2); }
+.sh-wallview__draw svg { width: 100%; height: auto; max-height: 100%; }

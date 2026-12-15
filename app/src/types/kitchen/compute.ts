@@ -3,13 +3,13 @@
 import type { CheckDef, ComputeContext, OutputDef, Parts, Problem, ResolvedInputs } from '../../sdk';
 import { readPart } from '../../sdk';
 import { D2, type Pt, type RoomContext, type RoomGeo, type WallGeo, onWall, dot, sub, polygonInside, r1, readRooms, roomById, hostWall } from './kit';
-import { rateOf } from './price';
+import { priced, rateOf } from './price';
 import { type KitchenPart, PART, type Run, type Settings, UNIT_LABEL, UNIT_SERVICES, type Unit, isTall } from './model';
 
 export interface LUnit { run: Run; unit: Unit; row: 'base' | 'upper'; u0: number; u1: number; z0: number; z1: number; depth: number; footprint: Pt[] }
 export interface LRun { run: Run; room?: RoomGeo; wall?: WallGeo; units: LUnit[]; worktops: { u0: number; u1: number; footprint: Pt[] }[]; end: number; placed: boolean; zone?: Pt[] }
 export interface Finding { code: string; severity: 'error' | 'warning' | 'info'; item: string; value_mm?: number; message: { pl: string; en: string } }
-export const solid = (x: LUnit) => !(x.row === 'upper' && x.unit.type === 'filler');
+export const solid = (x: LUnit) => priced(x);
 export interface Analysis { ctx: RoomContext; runs: LRun[]; findings: Finding[]; s: Settings }
 
 const fp = (w: WallGeo, u0: number, u1: number, d: number): Pt[] => [onWall(w, u0), onWall(w, u1), onWall(w, u1, d), onWall(w, u0, d)];
@@ -166,7 +166,7 @@ export const outputs: Record<string, OutputDef> = {
       const lines: { id: string; item: string; unit: 'pcs' | 'm'; qty: number; scope: string[]; status: 'project'; derivation: string; unitPrice?: { amount: number; currency: 'PLN'; source: string } }[] = [...by.entries()].sort((p, q) => p[0].localeCompare(q[0])).map(([k, xs]) => ({ id: `kit.${k}`, item: `${UNIT_LABEL[xs[0].unit.type].en} ${Math.round(xs[0].unit.width)}`, unit: 'pcs' as 'pcs' | 'm', qty: xs.length, scope: xs.map(x => urnOf(ctx, x.unit.id)), status: 'project' as const, derivation: `${xs.length} pcs`, ...pln((xs[0].unit.width / 1000) * rate(xs[0].unit.type)) }));
       const wt = a.runs.flatMap(r => r.worktops.map(w => w.u1 - w.u0)); const plinth = a.runs.flatMap(r => r.units.filter(x => x.row === 'base')).reduce((s, x) => s + x.unit.width, 0);
       if (wt.length) lines.push({ id: 'kit.worktop', item: `Worktop ${a.s.worktop} mm`, unit: 'm' as const, ...pln(rate('worktop')), qty: r1(wt.reduce((s, v) => s + v, 0) / 1000), scope: a.runs.map(r => urnOf(ctx, r.run.id)), status: 'project' as const, derivation: wt.map(v => `${Math.round(v)} mm`).join(' + ') });
-      if (plinth) lines.push({ id: 'kit.plinth', item: `Plinth ${a.s.plinth} mm`, unit: 'm' as const, qty: r1(plinth / 1000), scope: a.runs.map(r => urnOf(ctx, r.run.id)), status: 'project' as const, derivation: `total width of base units ${Math.round(plinth)} mm` });
+      if (plinth && a.s.plinth) lines.push({ id: 'kit.plinth', item: `Plinth ${a.s.plinth} mm`, unit: 'm' as const, ...pln(rate('plinth')), qty: r1(plinth / 1000), scope: a.runs.map(r => urnOf(ctx, r.run.id)), status: 'project' as const, derivation: `total width of base units ${Math.round(plinth)} mm` });
       return { lines, status: 'project' };
     },
   },
