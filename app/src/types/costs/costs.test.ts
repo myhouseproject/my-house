@@ -3,7 +3,7 @@ import { applyCommand } from '../../sdk';
 import { estimate } from './compute';
 import { costsPart, fixtureInputs, semanticFixture } from './fixtures';
 import { type CostsPart, PART, emptyPart } from './model';
-import { drawingBasis, staleLines, toCsv } from './editor';
+import { csvReport, drawingBasis, staleLines, toCsv } from './editor';
 import plugin from './index';
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -35,6 +35,14 @@ describe('cost estimate', () => {
     expect(csv[0]).toContain('Unit price (net PLN)');
     expect(csv[1]).toContain('KITCHEN,Base unit 600');
     expect(csv.at(-1)).toBe(`,Total (gross),,,,,,${e.gross.toFixed(2)},,`);
+  });
+  it('#875: the export message counts the rows the file holds; a left-out line is named, not counted', () => {
+    const e = estimate({ ...costsPart(), excluded: ['kitchen#U1'] }, fixtureInputs());
+    const dataRows = toCsv(e.rows, id => id, e).split('\n').slice(1).filter(l => !l.startsWith(',')).length;
+    expect(dataRows).toBe(e.rows.length - 1);
+    expect(csvReport(e.rows, 'cost-estimate.csv')).toBe(`Exported ${dataRows} lines to cost-estimate.csv (1 left out of the estimate, not exported)`);
+    const all = estimate(costsPart(), fixtureInputs());
+    expect(csvReport(all.rows, 'x.csv')).toBe(`Exported ${all.rows.length} lines to x.csv`);
   });
 });
 
