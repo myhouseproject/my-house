@@ -387,10 +387,12 @@ function UseRoom({ tool, own, onDone }: { tool: string; own?: string; onDone(): 
       if (join) {
         for (const c of Object.values(state.components)) await registry.get(c.component.type.id)?.loadCommands?.();
         const plan = planJoinHouse(state, snap.outputs as never, registry, tool, src);
-        const text = t('room.join.done', { room, source: `${r.name} (${item})` }) + (plan.height ? ` ${t('room.join.height', { to: plan.height.to, from: plan.height.from ?? '–' })}` : '');
-        runtime.transact(text, plan.commands as never);
-        toast({ text, action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
-        onDone();
+        const text = t('room.join.done', { room, source: `${r.name} (${item})` }) + (plan.height ? ` ${t('room.join.height', { to: plan.height.to, from: plan.height.from ?? '–' })}` : '')
+          + (plan.openingsAdded.length ? ` ${t('room.join.openings', { list: plan.openingsAdded.join(', ') })}` : '');
+        const go = () => { runtime.transact(text, plan.commands as never); toast({ text, action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } }); onDone(); };
+        // #881: doors or windows that fit no house wall would go to the bin with the own walls – ask first
+        if (plan.openingsLost.length) { toast({ text: t('room.join.lost', { list: plan.openingsLost.join(', ') }), tone: 'warning', action: { label: t('room.join.anyway'), onClick: go } }); return; }
+        go();
         return;
       }
       const text = t('room.linked', { room, source: `${r.name} (${item})` });

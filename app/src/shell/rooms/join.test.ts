@@ -118,6 +118,30 @@ describe('join the house (real runtime)', () => {
     expect(() => planJoinHouse(rt.getSnapshot().current!, o as never, registry, p.tool, { component: 'house', port: 'rooms', urn: r.urn, id: r.id })).toThrow('room.join.errSize');
   });
 
+  it('#881: the room\'s door and window the house room lacks move onto the house walls', async () => {
+    const { rt, registry, ws } = await setup();
+    const spec = defaultSpec('Bathroom', 'rect', [2500, 2200]);
+    rt.transact('House', [{ type: 'core.createComponent', target: `${ws}/`, payload: { id: 'house', type: 'myhouse.floorplan', name: 'Floor plan' } }]);
+    rt.transact('Walls', specCommands({ ...spec, door: null, window: null }, `${ws}/house`) as never);
+    const p = planNewRoom(rt.getSnapshot().current!, registry, roomKind('bathroom')!, { room: 'Bathroom', walls: '{room} · walls', label: 'x' });
+    rt.transact(p.label, p.commands as never);
+    rt.transact('Own walls', specCommands({ ...spec, door: { wall: 2, width: 900 }, window: { wall: 0, width: 1000, sill: 900 } }, `${ws}/${p.plan}`) as never);
+    await rt.idle();
+    const o = rt.getSnapshot().outputs as unknown as Out;
+    const own = (o[p.plan].level as { solution: { openings: { kind: string; width: { v: number } }[] } }).solution.openings;
+    expect(own.map(x => x.kind).sort()).toEqual(['door', 'window']);
+    const r = o.house.rooms.rooms[0] as { urn: string; id: string };
+    const join = planJoinHouse(rt.getSnapshot().current!, o as never, registry, p.tool, { component: 'house', port: 'rooms', urn: r.urn, id: r.id });
+    expect(join.openingsLost).toEqual([]);
+    expect(join.openingsAdded).toHaveLength(2);
+    rt.transact('Join', join.commands as never);
+    await rt.idle();
+    const after = ((rt.getSnapshot().outputs as unknown as Out).house.level as { solution: { openings: { kind: string; width: { v: number }; sill: { v: number }; rooms: string[] }[] } }).solution.openings;
+    expect(after.map(x => `${x.kind} ${x.width.v}`).sort()).toEqual(['door 900', 'window 1000']);
+    expect(after.every(x => x.rooms.includes(r.id) || x.rooms.includes(r.urn))).toBe(true);
+    expect(after.find(x => x.kind === 'window')!.sill.v).toBe(900);
+  });
+
   it('a rectangle fits two ways: the doors decide which', async () => {
     const { rt, registry, ws } = await setup();
     const spec = defaultSpec('Bath', 'rect', [2600, 4200]);
