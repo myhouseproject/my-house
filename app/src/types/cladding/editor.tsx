@@ -24,6 +24,8 @@ import { CLADDING, FINISHES, OPTIONS } from './model';
 import { boxFor, buildOverlay, buildScene, fromWFor, surfaceSnaps, wFor } from './scene';
 import { optimiseReport, optimiseStart, planOptimiseAll } from './optimise';
 import { buildClChrome, type ClView } from './editor/chrome';
+import { surfaceTilesText, tilesText } from './editor/tileText';
+import { layoutCounts } from '../../kernel/tiles/quantities';
 import { ClProps, FOCUS_ATTR, propsSubtitle } from './editor/PropsPane';
 import { CutsView, ProductCatalog, QuantitiesView, SurfaceList, VariantsView, listGroups } from './editor/views';
 import { isPieceKind, surfaceKindWord } from './editor/names';
@@ -73,7 +75,7 @@ function CompareBoard({ layouts, surface, surfaces, onSurface, products, inputs 
     <div className="cl-compare__grid" style={{ gridTemplateColumns: `repeat(${Math.min(cards.length, 3)}, minmax(0, 1fr))` }}>
       {cards.map(c => <figure key={c.l.option.id} className="cl-compare__card" data-variant={c.l.option.id}>
         <figcaption><b>{c.l.option.name !== c.l.option.id ? c.l.option.name : `Variant ${c.l.option.id}`}</b>
-          <span className="ds-hint">{c.tile ? `${c.tile.name} · ` : ''}{c.pieces.length} tiles · {c.pieces.filter(p => !p.full).length} cut · {c.pieces.filter(p => p.small).length} too narrow{c.near.length ? ` · ${c.near.length} joints close to fixtures` : ''}</span></figcaption>
+          <span className="ds-hint">{c.tile ? `${c.tile.name} · ` : ''}{surfaceTilesText(c.pieces)} · {layoutCounts(c.pieces).small} too narrow{c.near.length ? ` · ${c.near.length} joints close to fixtures` : ''}</span></figcaption>
         <div className="cl-compare__canvas">
           <CanvasView list={c.list} overlay={EMPTY_LIST} initialBox={c.box} refit="box" label={`Variant ${c.l.option.id}: ${c.s.rec.name}`} background={BG} />
         </div>
@@ -366,14 +368,14 @@ export default function CladdingEditor(props: EditorProps) {
       hint,
       facts: [
         { id: 'variant', text: `Variant ${active.option.id}` },
-        ...(tot.pieces ? [{ id: 'tiles', text: `${tot.pieces} tiles · ${tot.cuts} cut · waste ${tot.wastePct}%` }] : []),
+        ...(tot.pieces ? [{ id: 'tiles', text: `${tilesText(tot)} · waste ${tot.wastePct}%` }] : []),
         ...(tot.small ? [{ id: 'small', text: `${tot.small} too narrow`, tone: 'warning' as const }] : []),
         ...(changed.length ? [{ id: 'review', text: `${changed.length} ${changed.length === 1 ? 'surface' : 'surfaces'} changed`, tone: 'warning' as const }] : []),
       ],
     },
     summary: sel ? `Tile layout, variant ${active.option.id}: ${active.surfaces.length} surfaces. Shown: ${sel.rec.name} (${surfaceKindWord(sel.rec.kind).toLowerCase()})`
-      + (sel.layout ? `, ${sel.layout.bands.flatMap(b => b.pieces).length} tiles of which ${sel.layout.bands.flatMap(b => b.pieces).filter(p => !p.full).length} cut.` : ', no finish.')
-      + ` Whole variant: ${tot.pieces} tiles, ${tot.cuts} cut, ${tot.small} too narrow. The cut list is in the Cuts view.`
+      + (sel.layout ? `, ${surfaceTilesText(sel.layout.bands.flatMap(b => b.pieces))}.` : ', no finish.')
+      + ` Whole variant: ${tilesText(tot)}, ${tot.small} too narrow. The cut list is in the Cuts view.`
       : 'Tile layout with no surfaces yet.',
     elementLabel: urn => active.surfaces.find(s => s.rec.urn === urn || sameSurface(s.rec.urn, urn))?.rec.name,
   }, {

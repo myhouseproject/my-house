@@ -272,7 +272,9 @@ export interface OptionLayout {
   surfaces: { rec: SurfaceRec; design?: SurfaceDesign; layout?: SurfaceLayout }[];
   quantities: ProductQuantity[];
   /** reused tile count etc. per option */
-  totals: { pieces: number; cuts: number; small: number; boxes: number; area_m2: number; wastePct: number; unassigned: number };
+  totals: { pieces: number; cuts: number; small: number; boxes: number; area_m2: number; wastePct: number; unassigned: number;
+    /** #868: tiles laid (full + cut, one count per tile) and the cut ones taken from offcuts; pieces = laid − reused = to buy. */
+    laid?: number; reused?: number };
 }
 export interface ProductQuantity {
   product: string; name: string; kind: string; unit: 'pcs' | 'm2' | 'l' | 'kg' | 'm' | 'm3';
@@ -496,8 +498,9 @@ export function totalsOf(o: OptionLayout): OptionLayout['totals'] {
   const pieces = tiles.reduce((a, q) => a + q.tiles!.pieces, 0), cuts = tiles.reduce((a, q) => a + q.tiles!.cutPieces, 0);
   const small = tiles.reduce((a, q) => a + q.tiles!.smallCuts, 0), boxes = tiles.reduce((a, q) => a + (q.boxes ?? 0), 0);
   const area = tiles.reduce((a, q) => a + q.area_m2, 0);
+  const laid = tiles.reduce((a, q) => a + q.tiles!.fullPieces + q.tiles!.cutPieces, 0), reused = tiles.reduce((a, q) => a + (q.tiles!.reused ?? 0), 0);
   const wastePct = tiles.length ? round2(tiles.reduce((a, q) => a + q.wastePct * q.area_m2, 0) / Math.max(area, 1e-9)) : 0;
-  return { pieces, cuts, small, boxes, area_m2: round2(area), wastePct, unassigned: o.totals.unassigned };
+  return { pieces, cuts, small, boxes, area_m2: round2(area), wastePct, unassigned: o.totals.unassigned, laid, reused };
 }
 
 // ───────── options (sdk/options swap layout: finishes.yaml holds the active option) ─────────
