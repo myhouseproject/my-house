@@ -25,14 +25,14 @@ export function listGroups(sol: PlanSolution, locale: 'pl' | 'en', q = ''): List
   ];
 }
 
-export function PlanList({ sol, locale, selected, onSelect, onDraw }: { sol: PlanSolution; locale: 'pl' | 'en'; selected: string | null; onSelect(id: string): void; onDraw?(): void }) {
+export function PlanList({ sol, locale, selected, onSelect, onDelete, onDraw }: { sol: PlanSolution; locale: 'pl' | 'en'; selected: string | null; onSelect(id: string): void; onDelete?(id: string): void; onDraw?(): void }) {
   const [q, setQ] = useState('');
   const groups = listGroups(sol, locale, q);
   const empty = !sol.rooms.length && !sol.walls.length && !sol.openings.length;
   if (empty) return <StateView kind="empty" compact text="Nothing drawn yet." primary={onDraw ? { label: 'Draw walls', onClick: onDraw, testId: 'fp-list-draw' } : undefined} />;
   return <div className="fp-list">
     <SearchBox label="Search the plan" placeholder="Search rooms, windows, doors…" value={q} onChange={setQ} />
-    <ListRows label="Elements of the plan" groups={groups} selected={selected} onSelect={onSelect}
+    <ListRows label="Elements of the plan" groups={groups} selected={selected} onSelect={onSelect} onDelete={onDelete}
       empty={<StateView kind="empty" compact text={`Nothing matches "${q}".`} primary={{ label: 'Clear search', onClick: () => setQ('') }} />} />
   </div>;
 }

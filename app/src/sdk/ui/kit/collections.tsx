@@ -71,8 +71,10 @@ export interface ListGroup { id: string; label: string; rows: ListRow[] }
 
 /** List pane: everything in the part grouped by kind with counts ("Rooms (7)"), one key value per row. A listbox
  *  with roving focus: arrows move, Enter/Space select (selecting reveals the element on the canvas). */
-export function ListRows({ groups, selected, onSelect, label, empty, className }: {
+export function ListRows({ groups, selected, onSelect, onDelete, label, empty, className }: {
   groups: ListGroup[]; selected?: string | null; onSelect(id: string): void; label: string; empty?: ReactNode; className?: string;
+  /** Delete / Backspace on a row (#890): delete that element, as Delete does on the drawing */
+  onDelete?(id: string): void;
 }) {
   const uid = useId();
   const ref = useRef<HTMLDivElement>(null);
@@ -83,6 +85,7 @@ export function ListRows({ groups, selected, onSelect, label, empty, className }
   if (!flat.length) return <>{empty ?? null}</>;
   const onKey = (e: ReactKeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(flat[cur].id); return; }
+    if (onDelete && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); onDelete(flat[cur].id); return; }
     const n = rovingIndex(e.key, cur, flat.length, 'vertical');
     if (n < 0) return;
     e.preventDefault(); setFocus(n); focusNth(ref.current, '[role=option]', n);
