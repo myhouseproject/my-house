@@ -2013,7 +2013,50 @@ FLOWS['view-edit'] = async (page, base, vp) => {
   if (/past version/i.test(said)) throw new Error('View mode reported a past version');
   await page.click('[data-testid="notice-message"] .sh-message__action'); await sleep(400);
   if (!(await has('[data-testid="mode-save"]'))) throw new Error('the Edit action of the View-mode message did not switch to Edit');
-  return { ws, walls: saved + 1 };
+  // 9. #926: arrows, tool letters and a dimension click in View each say why, once per attempt
+  await page.click('[data-testid="mode-view"]'); await sleep(500);
+  if (await has('[data-testid="unsaved-discard"]')) { await page.click('[data-testid="unsaved-discard"]'); await sleep(600); }
+  const notices = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="notice-message"]')].map(n => n.textContent).join(' | '));
+  const attempt = async (what, act) => {
+    await sleep(1200);   // past the once-per-second guard
+    const before = await notices();
+    await act(); await sleep(1300);   // a letter that starts a two-key shortcut waits up to 950 ms
+    const after = await notices();
+    // a new message, or the same message counted once more ("(×2)")
+    if (after === before || !/You are in View mode/.test(after)) throw new Error(`View mode: ${what} said nothing new ("${before}" → "${after}")`);
+    return after;
+  };
+  await page.waitForSelector('[data-canvas-focus]', { timeout: 8000 }).catch(async () => { throw new Error(`no drawing in View: ${await page.evaluate(() => location.hash + ' :: ' + document.body.innerText.slice(0, 300).replace(/\s+/g, ' '))}`); });
+  await page.focus('[data-canvas-focus]'); await page.keyboard.press('ArrowRight'); await sleep(300);   // select something
+  const tried = {};
+  tried.arrow = await attempt('ArrowRight on a selection', () => page.keyboard.press('ArrowRight'));
+  for (const k of ['w', 'd', 'm']) { if (!(await has('[data-canvas-focus]'))) throw new Error(`before ${k}, the drawing is gone: ${JSON.stringify(tried)} ${await page.evaluate(() => location.hash + ' :: ' + document.body.innerText.slice(0, 200).replace(/\s+/g, ' '))}`); await page.focus('[data-canvas-focus]'); tried[k] = await attempt(`the ${k.toUpperCase()} shortcut`, () => page.keyboard.press(k)); }
+  const dim = await page.evaluate(() => { const d = document.querySelector('[data-canvas-focus] [data-dim], .fp-dim, [data-testid^="fp-dim"]'); if (!d) return null; const r = d.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  if (dim) tried.dim = await attempt('a dimension click', () => page.mouse.click(dim[0], dim[1]));
+  if (await has('[data-testid="mode-save"]')) throw new Error('a blocked attempt switched to Edit by itself');
+  // 10. #926 as reported: a room selected with the mouse (a click inside it), then arrows and tool letters
+  {
+    await startTemplate(page, base, 'new-house');
+    await page.waitForSelector('[data-testid="fp-roomsize-w"]', { timeout: 20000 });
+    if (!(await has('[data-testid="mode-save"]'))) { await page.click('[data-testid="mode-edit"]'); await page.waitForSelector('[data-testid="mode-save"]', { timeout: 10000 }); }
+    await page.click('[data-testid="fp-roomsize-w"]'); await page.keyboard.type('4');
+    await page.click('[data-testid="fp-roomsize-l"]'); await page.keyboard.type('5');
+    await page.click('[data-testid="fp-roomsize-create"]'); await sleep(1200);
+    await page.click('[data-testid="mode-view"]'); await sleep(500);
+    if (await has('[data-testid="unsaved-save"]')) { await page.click('[data-testid="unsaved-save"]'); await sleep(1200); }
+    await page.waitForSelector('[data-testid="mode-edit"]', { timeout: 8000 });
+    await page.keyboard.press('Escape'); await sleep(300);
+    const box = await page.$eval('[data-canvas-focus]', e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+    await page.mouse.click(box[0], box[1]); await sleep(500);
+    tried.mouseSel = await page.evaluate(() => decodeURIComponent(location.hash).split('sel=')[1] ?? '');
+    tried.mouseArrow = await attempt('ArrowRight on a room picked with the mouse', () => page.keyboard.press('ArrowRight'));
+    tried.mouseW = await attempt('W after a mouse pick', () => page.keyboard.press('w'));
+    await page.waitForFunction(() => /^Selected:/.test(document.querySelector('[data-testid="status-hint"]')?.textContent ?? ''), { timeout: 8000 }).catch(() => undefined);
+    const hint = await page.$eval('[data-testid="status-hint"]', e => e.textContent);
+    if (/arrows move it|Click a dimension/.test(hint) || !/Select Edit/.test(hint)) throw new Error(`View mode hint promises edits: "${hint}"`);
+    tried.hint = hint;
+  }
+  return { ws, walls: saved + 1, tried };
 };
 
 const puppeteer = await loadPuppeteer();

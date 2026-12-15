@@ -475,6 +475,8 @@ export default function FloorplanEditor(props: EditorProps) {
   /** Arrow nudges: consecutive nudges of the same selection merge into ONE undo step (frame.dispatchGrouped, finding
    *  N3); measured / ordered values still resist through the decision bar. */
   const nudge = (dx: number, dy: number, step: number) => {
+    // #926: in View any arrow on a selection is an edit attempt and says so, also for a room (arrows never move a room)
+    if (readOnlyRef.current && selRef.current.length) { blocked(); return; }
     const group = `nudge:${selRef.current.join(',')}`;
     const go = (cmd: Emitted) => {
       if (readOnlyRef.current) { blocked(); return; }
@@ -745,7 +747,12 @@ export default function FloorplanEditor(props: EditorProps) {
   const selRoom = one ? roomOf(base, one) : undefined;
   const hint = pending ? 'This value is protected – choose below how to change it.'
     : busy ? tool.hint(locale)
+    // #926: the hint promises only what works here – nothing to change in View; a room has no typed dimensions or
+    // arrow moves (its walls do)
+    : one && readOnly ? `Selected: ${label(one)}. Select Edit to change it.`
+    : one && selRoom ? `Selected: ${label(one)}. Drag it to move it; select a wall to type a dimension.`
     : one ? `Selected: ${label(one)}. Click a dimension to type it; arrows move it by 10 mm.`
+    : selection.length && readOnly ? `${selection.length} elements selected. Select Edit to change them.`
     : selection.length ? `${selection.length} elements selected. Arrows move them; Delete removes them.`
     : tool.hint(locale);
   const pct = Math.round((view.current.k / K100) * 100);
