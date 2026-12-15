@@ -68,3 +68,19 @@ describe('#958: Move along a wall of a room by size keeps the corners', () => {
     expect(top).toBeDefined();
   });
 });
+
+describe('#955: changing a wall layer keeps a room by size closed', () => {
+  const sizes = [[2500, 2200]];
+  for (const [w, l] of sizes) for (const wallType of WALL_TYPES) for (const side of [-1, 1] as const) for (const v of [0, 5, 30]) {
+    it(`${wallType.id} ${w}×${l}: W2 finish:${side} → ${v} mm`, () => {
+      let c = empty();
+      for (const x of roomBySizeCommands(solveParts(c.parts, {}).solution, { width: w, length: l, name: 'Room', wallType })) c = { ...c, parts: applyCommand(floorplan, c, x.type, x.payload as never) };
+      const s0 = solveParts(c.parts, {}).solution;
+      c = { ...c, parts: applyCommand(floorplan, c, 'floorplan.setLayer', { wall: 'W2', key: `finish:${side}`, value: v } as never) };
+      const s1 = solveParts(c.parts, {}).solution;
+      expect(s1.problems.filter(p => p.severity === 'error').map(p => p.code)).toEqual([]);
+      expect(s1.rooms[0].area_m2.v).toBeGreaterThan(s0.rooms[0].area_m2.v * 0.9);
+      expect(s1.walls.find(x => x.id === 'W4')!.length.v).toBeCloseTo(s0.walls.find(x => x.id === 'W4')!.length.v, 0);
+    });
+  }
+});

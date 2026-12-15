@@ -120,3 +120,20 @@ describe('#861 #906: separators follow moved walls; Move stretches the neighbour
     expect(areas(c).reduce((s, a) => s + a, 0)).toBeCloseTo(inner(10000, 9000), 1);
   });
 });
+
+describe('#955: a thinner inner layer keeps a drawn room closed', () => {
+  const t = WALL_TYPES.find(x => x.id === 'ZW-SIL24-EPS20') ?? EXT;
+  for (const reference of [undefined, 'axis', 'core:-1', 'core:1', 'finish:-1', 'finish:1'] as const) for (const cw of [true, false]) for (const side of [-1, 1]) {
+    it(`reference ${reference ?? 'default'}, ${cw ? 'clockwise' : 'anticlockwise'}: W2 finish:${side} 15 → 0`, () => {
+      let c = empty();
+      const pts = cw ? [[0, 0], [2500, 0], [2500, 2200], [0, 2200]] : [[0, 0], [0, 2200], [2500, 2200], [2500, 0]];
+      for (let i = 0; i < 4; i++) c = run(c, 'floorplan.addWall', { id: `W${i + 1}`, kind: 'exterior', type: t.id, a: pts[i], b: pts[(i + 1) % 4], ...(reference ? { reference } : {}) });
+      c = run(c, 'floorplan.addRoom', { number: 1, name: 'R', seed: [1250, 1100] });
+      if (!sol(c).rooms[0]?.area_m2.v) return;   // not a closed room to start with
+      const a0 = closedArea(c);
+      c = run(c, 'floorplan.setLayer', { wall: 'W2', key: `finish:${side}`, value: 0 });
+      expect(sol(c).problems.filter(p => p.severity === 'error').map(p => `${p.code} ${p.message}`)).toEqual([]);
+      expect(closedArea(c)).toBeGreaterThan(a0 * 0.9);
+    });
+  }
+});
