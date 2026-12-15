@@ -28,7 +28,7 @@ export interface RenderCtx {
 function furniture(p: PlannedSheet, part: SheetSetPart, ctx: RenderCtx, index: number, total: number, scale: string): { prims: Prim[]; f: ReturnType<typeof frameOf>; w: number; h: number } {
   const [w, h] = paperSize(p.size, p.orientation);
   const f = frameOf(w, h);
-  const room = p.room ? roomLabel(p.room) : part.room;
+  const room = p.room ? p.roomTitle ?? roomLabel(p.room) : part.room;
   const l = ctx.locale;
   const stage = STAGE_LABEL[part.stage ?? ctx.projectStage ?? stageOf(part)].block[l];
   const draft = ctx.revision === T(l, 'robocza', 'draft');
@@ -199,7 +199,7 @@ function tilerSurfacePage(p: PlannedSheet, index: number, total: number, part: S
   if (!p.cutPage) {
     prims.push(...composeView(d, { x: vx0, y: vy0, w: vx1 - vx0, h: vy1 - vy0, scale }));
     prims.push(...scaleBarPrims(vx0 + 4, vy1 - 6, scale, l));
-    line(`${roomLabel(f.room)} · ${T(l, 'powierzchnia', 'surface')} ${si.label}${si.corners ? ` (${si.corners[0]}–${si.corners[1]})` : ''}`, 4, true);
+    line(`${p.roomTitle ?? roomLabel(f.room)} · ${T(l, 'powierzchnia', 'surface')} ${si.label}${si.corners ? ` (${si.corners[0]}–${si.corners[1]})` : ''}`, 4, true);
     y += 1;
     line(T(l, `Wymiary w ${unit} od lica ściany przed okładziną (tynk, płyta). W narożnikach wewnętrznych ostatnią płytkę skrócić o grubość okładziny sąsiedniej ściany (płytka + klej). Punkt odniesienia: narożnik ${si.corners?.[0] ?? f.startCorner ?? 'N1'} (${d.yUp === false ? 'lewy górny róg widoku – podłoga widziana z góry, jak na rzucie' : 'lewy dolny róg widoku'}), poziom podłoża posadzki.`, `Dimensions in ${unit} from the wall face before cladding (plaster, board). At inner corners shorten the last tile by the adjacent wall's cladding (tile + adhesive). Datum: corner ${si.corners?.[0] ?? f.startCorner ?? 'N1'} (${d.yUp === false ? 'top-left of the view – the floor seen from above, as on the plan' : 'bottom-left of the view'}), floor substrate level.`), 2.4);
     y += 1.5;
@@ -223,7 +223,7 @@ function tilerSurfacePage(p: PlannedSheet, index: number, total: number, part: S
     ]);
     prims.push(...lg.prims); y += lg.h + 2;
   } else {
-    line(`${roomLabel(f.room)} · ${si.label} – ${T(l, 'lista docinek (cd.)', 'cut list (cont.)')}`, 4, true);
+    line(`${p.roomTitle ?? roomLabel(f.room)} · ${si.label} – ${T(l, 'lista docinek (cd.)', 'cut list (cont.)')}`, 4, true);
     y += 2;
   }
   // cut list (paginated)
@@ -266,7 +266,7 @@ function tilerOverviewPage(p: PlannedSheet, index: number, total: number, part: 
   const scale = fitScale(d, vw, vh, 6, [20, 25, 50, 75, 100, 200]);
   const F = furniture(p, part, ctx, index, total, `1:${scale}`);
   const prims: Prim[] = [...F.prims, ...composeView(d, { x: fr.inner[0] + 3, y: fr.inner[1] + 10, w: vw, h: vh, scale })];
-  prims.push(P_.text(fr.inner[0] + 4, fr.inner[1] + 7, T(l, `Rozwinięcie powierzchni ${roomLabel(p.room!)} – ściany widziane od wewnątrz, kolejno od S1; opcja ${option}. Numery docinek na kolejnych arkuszach.`, `Surfaces of ${roomLabel(p.room!)} unfolded – walls seen from inside, from S1; option ${option}. Cut numbers on the following sheets.`), { size: 2.8 }));
+  prims.push(P_.text(fr.inner[0] + 4, fr.inner[1] + 7, T(l, `Rozwinięcie powierzchni ${p.roomTitle ?? roomLabel(p.room!)} – ściany widziane od wewnątrz, kolejno od S1; opcja ${option}. Numery docinek na kolejnych arkuszach.`, `Surfaces of ${p.roomTitle ?? roomLabel(p.room!)} unfolded – walls seen from inside, from S1; option ${option}. Cut numbers on the following sheets.`), { size: 2.8 }));
   prims.push(...scaleBarPrims(fr.inner[0] + 6, fr.titleTop - 4, scale, l));
   return { id: p.id, w: F.w, h: F.h, prims, title: p.title };
 }
@@ -309,7 +309,7 @@ function quantitiesPage(p: PlannedSheet, index: number, total: number, part: She
     { id: 'w', label: T(l, 'Zapas', 'Waste'), w: 16, align: 'right' }, { id: 'nw', label: T(l, 'Szt. z zapasem', 'Pcs incl. waste'), w: 28, align: 'right' },
     { id: 'b', label: T(l, 'Opakowania', 'Boxes'), w: 24, align: 'right' }, { id: 'k', label: T(l, 'Klej [kg]', 'Adhesive [kg]'), w: 22, align: 'right' }, { id: 'g', label: T(l, 'Fuga [kg]', 'Grout [kg]'), w: 22, align: 'right' },
   ];
-  const t1 = tablePrims(x0, fr.inner[1] + 6, pcols, prodRows, T(l, `Materiały – ${roomLabel(p.room!)}, opcja ${option}`, `Materials – ${roomLabel(p.room!)}, option ${option}`));
+  const t1 = tablePrims(x0, fr.inner[1] + 6, pcols, prodRows, T(l, `Materiały – ${p.roomTitle ?? roomLabel(p.room!)}, opcja ${option}`, `Materials – ${p.roomTitle ?? roomLabel(p.room!)}, option ${option}`));
   prims.push(...t1.prims);
   const scols: TableCol[] = [
     { id: 's', label: T(l, 'Powierzchnia', 'Surface'), w: 26 }, { id: 'p', label: T(l, 'Produkt', 'Product'), w: 80 }, { id: 'a', label: 'm²', w: 20, align: 'right' },

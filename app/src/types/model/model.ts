@@ -146,6 +146,7 @@ export interface Surface {
   openings: { urn: string; x: number; y: number; w: number; h: number }[];   // the opening cutting each hole (same order)
   grossArea_m2: number; netArea_m2: number; perimeter_m: number; datum: 'core' | 'finished'; status: Status;
   roomName?: string;                              // SurfaceSet@1.3: the name the user gave the room
+  roomCode?: string;                              // SurfaceSet@1.4: the room number the plan shows ("R07")
 }
 export interface SurfaceSet { surfaces: Surface[]; status?: ReadingStatus }
 
