@@ -242,6 +242,31 @@ describe('opening, room, transform, match, annotate tools', () => {
       { ids: ['P1', 'D1'], op: 'array', dx: 1200, dy: 0, count: 4 },
     ]);
   });
+  it('#908: a wall moved past the parallel wall across the room asks first; the same move again does it', () => {
+    const f = fakeCtx(), notes: string[] = []; f.ctx.notify = m => { notes.push(m); };
+    f.setSel(['P1']);
+    const mv = new TransformTool(f.ctx, 'move');
+    drive(mv, [['up', [5000, 3000]], ['move', [4000, 3000]]]);
+    mv.submit({ dist: '1000' }, 'en');                 // 1 m left: stays between the walls
+    expect(f.sent).toHaveLength(1); expect(notes).toEqual([]);
+    drive(mv, [['up', [5000, 3000]], ['move', [4000, 3000]]]);
+    mv.submit({ dist: '7000' }, 'en');                 // 7 m left: past the left exterior wall
+    expect(f.sent).toHaveLength(1);
+    expect(notes[0]).toMatch(/takes P1 past \S+, to the other side/);
+    mv.submit({ dist: '7000' }, 'en');                 // given again: done
+    expect(f.sent).toHaveLength(2);
+    expect(f.sent[1].payload).toMatchObject({ op: 'move', dx: -7000, dy: 0 });
+  });
+  it('#908: a base point far from the selected wall is named', () => {
+    const f = fakeCtx(), notes: string[] = []; f.ctx.notify = m => { notes.push(m); };
+    f.setSel(['P1']);
+    const mv = new TransformTool(f.ctx, 'move');
+    drive(mv, [['up', [5000, 3000]]]);
+    expect(notes).toEqual([]);
+    mv.cancel();
+    drive(mv, [['up', [2000, 3000]]]);
+    expect(notes[0]).toMatch(/base point is 2[.,]9\d? m from the selected wall/);
+  });
   it('a room moves with its walls (round 8); a wall shared with another room asks for both rooms', () => {
     const f = fakeCtx(), notes: string[] = []; f.ctx.notify = m => { notes.push(m); };
     f.setSel(['R01']);
