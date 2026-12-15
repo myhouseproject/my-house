@@ -73,7 +73,9 @@ export const adhesiveRate = (longSide: number): number => (longSide >= 600 ? 6.5
 /** Grout kg/m² = (L + W) / (L · W) · joint · depth · 1.6 (L, W, joint, depth in mm). */
 export const groutRate = (L: number, W: number, joint: number, depth: number): number => ((L + W) / (L * W)) * joint * depth * 1.6;
 
-export function tileQuantity(product: ProductInfo, pieces: readonly Piece[], area_mm2: number, opts: { joint_mm: number; wastePct: number }): TileQuantity {
+/** Tiles in a layout, counted per lattice cell (a tile cut into several parts is one tile): full, cut, cut tiles
+ *  taken from offcuts, and too-narrow parts. Every tile count shown to the user comes from here (#868). */
+export function layoutCounts(pieces: readonly Pick<Piece, 'band' | 'cell' | 'full' | 'small' | 'part' | 'reuseOf'>[]): { full: number; cut: number; reused: number; small: number } {
   const cells = new Map<string, { full: boolean; reused: boolean }>();
   let small = 0;
   for (const p of pieces) {
@@ -85,6 +87,11 @@ export function tileQuantity(product: ProductInfo, pieces: readonly Piece[], are
   }
   let full = 0, cut = 0, reused = 0;
   for (const c of cells.values()) { if (c.full) full++; else { cut++; if (c.reused) reused++; } }
+  return { full, cut, reused, small };
+}
+
+export function tileQuantity(product: ProductInfo, pieces: readonly Piece[], area_mm2: number, opts: { joint_mm: number; wastePct: number }): TileQuantity {
+  const { full, cut, reused, small } = layoutCounts(pieces);
   const L = product.length_mm ?? 0, W = product.width_mm ?? 0, j = opts.joint_mm;
   const coverage = (L + j) * (W + j) / 1e6;
   const area = area_mm2 / 1e6;
