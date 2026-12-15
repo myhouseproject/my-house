@@ -32,6 +32,9 @@ export interface EditModeState {
   dialog: ReactNode;
   /** Switch to Edit (undefined while editing or when the item has no modes) – Ctrl K. */
   enter?: () => void;
+  /** Leave this item for another one: unsaved edits get the Save / Don't save question first, then the session
+   *  ends and `next` runs (#895: an item created on the way out is never part of this item's session). */
+  leaveThen(next: () => void): void;
 }
 
 export function useEditMode({ ws, id, name, enabled, startsEmpty, report }: EditModeOptions): EditModeState {
@@ -124,5 +127,6 @@ export function useEditMode({ ws, id, name, enabled, startsEmpty, report }: Edit
       <p>{t('edm.unsavedBody', { name })}</p>
     </Dialog>
   );
-  return { editing, actions, dialog, enter: enabled && !editing ? enter : undefined };
+  const leaveThen = (next: () => void) => askThen(() => { if (editMode.isEditing(ws, id)) editMode.end(); next(); });
+  return { editing, actions, dialog, enter: enabled && !editing ? enter : undefined, leaveThen };
 }
