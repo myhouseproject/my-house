@@ -127,3 +127,6 @@ export interface SheetOutput {
   review?: { connector: string; sheets: string[]; digest: string }[];
 }
 export interface ViewFit { sheet: string; id: string; title: string; scale: number; fits: boolean; standard: boolean; fix?: { scale: number; w?: number; h?: number; x: number; y: number } }
+
+/** #878: what a sheet shows – placed drawings and placed schedules both count as "drawings" in its description. */
+export const drawingsOn = (sheet: { viewports?: unknown[]; tables?: unknown[] }) => (sheet.viewports?.length ?? 0) + (sheet.tables?.length ?? 0);

@@ -2,7 +2,7 @@
 // step accepts typed values (distance along the cursor direction, angle, count). One floorplan.transform command.
 // Match properties (eyedropper) is MatchTool below; Change type lives in the inspector (bulk setWallType).
 import type { DItem, PointerInfo, Pt, Tool, ValueField } from '../../../../sdk/ui';
-import { add, dist, fromScreenAngle, mirror, mul, norm, parseLengthExpr, parseNumber, rotate, rpt, screenAngle, sub } from '../../../../sdk/ui';
+import { add, cross, dist, dot, fromScreenAngle, mirror, mul, norm, parseLengthExpr, parseNumber, rotate, rpt, screenAngle, sub } from '../../../../sdk/ui';
 import { fmtNum } from '../../../../sdk';
 import { openingOf, roomOf, wallOf } from '../plan';
 import type { PlanSolution } from '../../../../kernel/api';
@@ -18,6 +18,8 @@ export class TransformTool implements Tool {
   private pts: Pt[] = [];
   private cursor: Pt | null = null;
   private count = 3;
+  /** #908: a move that takes a wall past a parallel wall waits for the same move once more (the confirmation) */
+  private pending: Pt | null = null;
   constructor(private ctx: PlanToolCtx, readonly op: TransformOp) { this.id = op; }
 
   hint(l: 'pl' | 'en') {
@@ -39,12 +41,27 @@ export class TransformTool implements Tool {
     if (!this.ctx.selection().length) { if (p.hit) this.ctx.select([p.hit]); return; }
     if (!this.pts.length && this.blocked()) return;
     this.pts.push(rpt(p.at));
+    if (this.pts.length === 1 && (this.op === 'move' || this.op === 'copy' || this.op === 'array')) this.warnFarBase(this.pts[0]);
     const [a, b, c] = this.pts;
     if ((this.op === 'move' || this.op === 'copy' || this.op === 'array') && b) this.commitMove(sub(b, a));
     else if (this.op === 'mirror' && b) { if (dist(a, b) > 1) this.emit({ op: 'mirror', axis: { a, b } }); this.pts = []; }
     else if (this.op === 'rotate' && c) { this.emit({ op: 'rotate', about: a, angleDeg: r1(angleBetween(a, b, c)) }); this.pts = []; }
   }
   private commitMove(d: Pt) {
+    // #908: a wall moved past a parallel wall (across the room) is far more often a missed base point or a wrong
+    // direction than the intent – say what would happen and do it only when the same move is given again
+    // (a moved room takes its walls along into place – passing other walls is the point there)
+    if (this.op === 'move' && !this.ctx.selection().some(id => roomOf(this.ctx.sol(), id))) {
+      const past = movedPast(this.ctx.sol(), withRoomWalls(this.ctx.sol(), this.ctx.selection()).ids, d);
+      const again = this.pending && dist(this.pending, d) < 1;
+      if (past && !again) {
+        this.pending = d; this.pts = this.pts.slice(0, 1);   // the base point stays: the same click or value confirms
+        this.ctx.notify(T(this.ctx)(`Przesunięcie o ${fmtNum(Math.hypot(d[0], d[1]), 'pl')} mm przeniesie ${past.wall} za ścianę ${past.past}, na drugą stronę pomieszczenia. Powtórz to samo przesunięcie, żeby to zrobić; Esc anuluje.`,
+          `Moving ${fmtNum(Math.hypot(d[0], d[1]), 'en')} mm takes ${past.wall} past ${past.past}, to the other side of the room. Give the same move again to do it anyway; Esc cancels.`));
+        return;
+      }
+    }
+    this.pending = null;
     if (this.op === 'array') this.emit({ op: 'array', dx: r1(d[0]), dy: r1(d[1]), count: this.count });
     else this.emit({ op: this.op, dx: r1(d[0]), dy: r1(d[1]) });
     this.pts = [];
@@ -60,7 +77,16 @@ export class TransformTool implements Tool {
   private emit(extra: Record<string, unknown>) {
     if (!this.blocked()) this.ctx.emit({ type: 'floorplan.transform', payload: { ids: withRoomWalls(this.ctx.sol(), this.ctx.selection()).ids, ...extra } });
   }
-  cancel() { if (this.pts.length) { this.pts = []; return true; } return false; }
+  cancel() { this.pending = null; if (this.pts.length) { this.pts = []; return true; } return false; }
+  /** #908: the base point far from every selected wall – likely a missed click; the move is measured from it anyway */
+  private warnFarBase(p: Pt) {
+    const sol = this.ctx.sol(), sel = this.ctx.selection();
+    const walls = sol.walls.filter(w => sel.includes(w.id));
+    if (!walls.length || walls.length !== sel.length) return;
+    const gap = Math.min(...walls.map(w => Math.max(0, segDist(p, w.a, w.b) - w.thickness.v / 2)));
+    if (gap > FAR_BASE) this.ctx.notify(T(this.ctx)(`Punkt bazowy jest ${fmtNum(Math.round(gap / 10) / 100, 'pl')} m od zaznaczonej ściany – przesunięcie liczy się od niego.`,
+      `The base point is ${fmtNum(Math.round(gap / 10) / 100, 'en')} m from the selected wall – the move is measured from it.`));
+  }
 
   fields(): ValueField[] {
     const l = this.ctx.locale(), n = this.pts.length, cur = this.cursor;
@@ -150,4 +176,27 @@ export function withRoomWalls(sol: PlanSolution, ids: string[]): { ids: string[]
   for (const s of sol.surfaces) if (s.kind === 'wall' && s.face && sel.has(s.room)) walls.add(s.face.wall);
   for (const s of sol.surfaces) if (s.kind === 'wall' && s.face && walls.has(s.face.wall) && !sel.has(s.room)) shared.add(s.room);
   return { ids: [...new Set([...ids, ...walls])], shared: [...shared] };
+}
+
+const FAR_BASE = 500;   // mm beyond the wall's faces
+const segDist = (p: Pt, a: Pt, b: Pt) => { const ab = sub(b, a), l2 = dot(ab, ab); const t = l2 ? Math.max(0, Math.min(1, dot(sub(p, a), ab) / l2)) : 0; return dist(p, add(a, mul(ab, t))); };
+
+/** #908: the first moved wall that would cross the reference line of a parallel, not moved wall facing it (their
+ *  spans overlap along the wall), or null. */
+export function movedPast(sol: PlanSolution, ids: string[], d: Pt): { wall: string; past: string } | null {
+  const moved = new Set(ids);
+  for (const w of sol.walls) {
+    if (!moved.has(w.id)) continue;
+    const u = norm(sub(w.b, w.a)), n: Pt = [-u[1], u[0]], t = dot(d, n);
+    if (Math.abs(t) < 1) continue;
+    const span = [dot(w.a, u), dot(w.b, u)].sort((x, y) => x - y);
+    for (const o of sol.walls) {
+      if (moved.has(o.id) || Math.abs(cross(u, norm(sub(o.b, o.a)))) > 1e-3) continue;
+      const os = [dot(o.a, u), dot(o.b, u)].sort((x, y) => x - y);
+      if (Math.min(span[1], os[1]) - Math.max(span[0], os[0]) < 1) continue;   // not facing each other
+      const s = dot(sub(o.a, w.a), n);
+      if (Math.abs(s) > 1 && Math.sign(s) === Math.sign(t) && Math.abs(t) >= Math.abs(s)) return { wall: w.id, past: o.id };
+    }
+  }
+  return null;
 }

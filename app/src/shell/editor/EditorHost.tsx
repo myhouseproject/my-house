@@ -462,14 +462,16 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
 
   // ---- "Use in a new part": types whose inputs accept one of this part's outputs ----
   const consumers = readOnly || planned ? [] : consumerCandidates(registry, c.type.id);
-  const useInNew = (type: string) => guard(() => {
+  // #895: the plan's unsaved edits are settled first (Save / Don't save), so "Don't save" can never take back the
+  // new item it is about to open
+  const useInNew = (type: string) => modes.leaveThen(() => guard(() => {
     const st = runtime.getSnapshot().current;
     if (!st) throw new Error(t('new.workspaceFirst'));
     const plan = planCreateConsumer(st, registry, { source: c.id, type, locale });
     runtime.transact(plan.label, plan.commands as never);
     stable.report(t('ed2.created', { name: plan.name, source: c.name }), { undo: true });
     navigate(R.component(ws, plan.id));
-  });
+  }));
 
   // ---- host commands (Ctrl K): everything the old header and common tabs offered ----
   const roReason = readOnly ? { reason: t(viewMode ? 'edm.viewReason' : 'ed2.readOnlyReason') } : false as const;
