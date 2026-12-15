@@ -480,6 +480,29 @@ const FLOWS = {
     return out;
   },
 
+  async 'land-add-discard'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'adding land items is computer work' };
+    // #866: add a Map from the Plot's Land items in Edit, then leave with "Don't save": never land on a dead link
+    const ws = await startTemplate(page, base, 'blank-plot');
+    await openParts(page, base, ws, 'connections');
+    const ids = await componentIds(page); const plot = ids.find(n => /^(plot|site|dzialka|działka)$/i.test(n)) ?? ids.find(n => /plot|site|dzialk|działk/i.test(n) && !/doc/i.test(n));
+    if (!plot) throw new Error(`the new house has no Plot item: ${ids.join(', ')}`);
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(plot)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.sh-editor', { timeout: 20000 }); await sleep(800);
+    if (!(await page.$('[data-testid="mode-save"]'))) { await page.click('[data-testid="mode-edit"]'); await page.waitForSelector('[data-testid="mode-save"]', { timeout: 10000 }); }
+    await page.waitForSelector('[data-land-item="map"] button', { timeout: 10000 })
+      .catch(async () => { throw new Error(`no Add for Map in Land items: ${await page.evaluate(() => document.body.innerText.slice(0, 400).replace(/\s+/g, ' '))}`); });
+    const added = await page.evaluate(() => { const b = [...document.querySelectorAll('[data-land-item="map"] button')].find(x => x.textContent.trim() === 'Add'); b?.click(); return !!b; });
+    if (!added) throw new Error('the Map row offers no Add');
+    await page.waitForSelector('[data-testid="unsaved-discard"]', { timeout: 8000 })
+      .catch(async () => { throw new Error(`no Save / Don't save question: ${await page.evaluate(() => decodeURIComponent(location.hash))}`); });
+    await page.click('[data-testid="unsaved-discard"]'); await sleep(1500);
+    const at = await page.evaluate(() => decodeURIComponent(location.hash));
+    const dead = await page.evaluate(() => /does not exist/.test(document.body.innerText));
+    if (dead) throw new Error(`after Don't save the app shows a dead item link: ${at}`);
+    return { ws, at };
+  },
+
   async 'join-other-house'(page, base, vp) {
     if (vp === 'phone') return { skipped: 'joining a room is computer work' };
     // the house: a one-room project with its walls drawn and a room placed on them
@@ -2063,7 +2086,7 @@ try {
     const page = await ctx.newPage();
     await setLocale(page, LOCALE);                            // explicit UI locale (E2E_LOCALE, default 'en')
     // items open in Edit and autosave as before View / Edit modes (shell/editMode.ts); 'view-edit' runs without it
-    if (name !== 'view-edit' && name !== 'use-in-new') await page.evaluateOnNewDocument(() => { try { localStorage.setItem('myhouse.itemMode', 'edit'); } catch { /* storage blocked */ } });
+    if (name !== 'view-edit' && name !== 'use-in-new' && name !== 'land-add-discard') await page.evaluateOnNewDocument(() => { try { localStorage.setItem('myhouse.itemMode', 'edit'); } catch { /* storage blocked */ } });
     const errors = [];
     page.on('pageerror', e => errors.push(String(e.message ?? e)));
     if (process.env.E2E_DEBUG) { page.on("console", m => { if (m.type() === "error" || m.type() === "warning") console.log("console:", m.text().slice(0, 300)); }); page.on("pageerror", e => console.log("pageerror:", String(e.message ?? e).slice(0, 300))); }
