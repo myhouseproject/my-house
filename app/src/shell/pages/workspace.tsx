@@ -14,6 +14,7 @@ import { fmtRelative } from '../format';
 import { R, type Route } from '../router';
 import { downloadBundle, shellActions } from '../overlays';
 import { ChangesPanel } from '../editor/ChangesPanel';
+import { useBundleImport } from '../share/ImportChoice';
 import { notify } from '../notify/notify';
 import { ext } from '../rt';
 import { PART_GROUPS, isSourcePart, partGroup } from '../parts';
@@ -238,6 +239,7 @@ function ChangesTab() {
   const { t, snap, runtime, overlays } = useShell();
   const [hist, setHist] = useState<{ id: string; message: string; at: string }[] | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const bundleImport = useBundleImport(ws => toast({ text: t('wsp.imported', { list: ws.join(', ') }), tone: 'success' }), err => toast({ text: (err as Error).message, tone: 'danger' }));
   const zipRef = useRef<HTMLInputElement>(null);
   const rx = ext(runtime);
   const toast = useToast();
@@ -269,9 +271,9 @@ function ChangesTab() {
           }} />
           <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={async e => {
             const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
-            try { const r = await runtime.importBundle(f); toast({ text: t('wsp.imported', { list: r.workspaces.join(', ') }), tone: 'success' }); }
-            catch (err) { toast({ text: (err as Error).message, tone: 'danger' }); }
+            await bundleImport.start(f);
           }} />
+          {bundleImport.dialog}
         </div>
       </section>
     </div>

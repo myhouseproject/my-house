@@ -12,6 +12,7 @@ import { fmtRelative } from '../format';
 import { R } from '../router';
 import { planTemplate, type TemplateId } from '../templates';
 import { handFiles } from '../../sdk/pendingFiles';
+import { useBundleImport } from '../share/ImportChoice';
 import { STAGE_SETS } from '../../flows/stages';
 import { readStageCache, removeStageCache, toFixCount, type StageCacheEntry } from './projectModel';
 import { FactValue, StageBars, currentStageText, ToFixValue, lastChanged, remarksText, stageLabelKey, useFactFormat, useNextStepView, useProjectSummary } from './project';
@@ -173,9 +174,12 @@ function useStart() {
 }
 
 function StartSection({ first }: { first: boolean }) {
-  const { t, runtime, navigate, overlays } = useShell();
+  const { t, navigate, overlays } = useShell();
   const { start, busy } = useStart();
   const file = useRef<HTMLInputElement>(null);
+  // #857: a file with several workspaces asks which; one workspace imported opens, several stay on Home
+  const bundleImport = useBundleImport(ws => { if (ws.length === 1) navigate(R.ws(ws[0])); else if (ws.length) notify({ kind: 'result', text: t('wsp.imported', { list: ws.join(', ') }) }); },
+    err => notify({ kind: 'error', text: t('home2.importFailed'), details: detailsText(err) }));
   /** "I have a plan" (#840): the click creates the project with its Documents item AND opens the file chooser (in the
    *  same click, which browsers require). The chooser's input lives outside this page, which closes when the item
    *  opens; the chosen file is handed to the Documents item. Cancelling leaves the empty Documents item open. */
@@ -214,10 +218,10 @@ function StartSection({ first }: { first: boolean }) {
         <input ref={file} type="file" accept=".json,.myhouse,application/json" hidden onChange={async e => {
           const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
           setImporting(true);
-          try { const r = await runtime.importBundle(f); if (r.workspaces[0]) navigate(R.ws(r.workspaces[0])); }
-          catch (err) { notify({ kind: 'error', text: t('home2.importFailed'), details: detailsText(err) }); }
+          await bundleImport.start(f);
           setImporting(false);
         }} />
+        {bundleImport.dialog}
       </p>
     </section>
   );

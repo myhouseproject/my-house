@@ -19,7 +19,7 @@ export default function ShareDialog({ ws, onClose }: { ws: string; onClose(): vo
   const make = async () => {
     setBusy(true);
     try {
-      const all = parseBundle(await (await runtime.exportBundle()).text());
+      const all = parseBundle(await (await runtime.exportBundle({ workspace: ws })).text());   // this workspace only (#857)
       const r = shareBundle(all, ws, { readOnly, ...(from.trim() ? { from: from.trim() } : {}), at: new Date().toISOString() });
       setDropped(r.dropped); setFile(JSON.stringify(r.bundle));
       setLink(await shareLink(location.href.replace(/#.*$/, ''), r.bundle));

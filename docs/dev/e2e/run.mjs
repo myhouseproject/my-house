@@ -432,6 +432,28 @@ const FLOWS = {
     } finally { if (vp === 'phone' && vp0) await page.setViewport(vp0); }
   },
 
+  /** #857: the workspace page's Export holds that workspace only – never the other workspaces in this browser. */
+  async 'export-one'(page, base, vp) {
+    const first = await startTemplate(page, base, 'one-room', undefined, { stay: true });
+    const second = await startTemplate(page, base, 'one-room', undefined, { stay: true });
+    if (first === second) throw new Error('expected two workspaces');
+    const vp0 = page.viewport();
+    if (vp === 'phone') await page.setViewport({ width: 1440, height: 900 });
+    try {
+      await page.goto(`${base}#/w/${encodeURIComponent(second)}`, { waitUntil: 'domcontentloaded' });
+      const btn = await page.waitForSelector('[data-testid="proj-export"]', { timeout: 15000 });
+      await page.evaluate(() => { const o = URL.createObjectURL.bind(URL); window.__mhBlobs = []; URL.createObjectURL = b => { window.__mhBlobs.push(b); return o(b); }; });
+      await btn.click();
+      await page.waitForFunction(() => window.__mhBlobs?.length > 0, { timeout: 15000 });
+      const text = await page.evaluate(() => window.__mhBlobs.at(-1).text());
+      const b = JSON.parse(text);
+      const ids = [...new Set(Object.keys(b.files).filter(p => /^workspaces\/[^/]+\/workspace\.yaml$/.test(p)).map(p => p.split('/')[1]))];
+      if (ids.length !== 1 || ids[0] !== second) throw new Error(`the export holds ${ids.join(', ')} (expected only ${second})`);
+      if (Object.keys(b.files).some(p => p.startsWith(`workspaces/${first}/`))) throw new Error('the other workspace is in the export');
+      return { exported: second, files: Object.keys(b.files).length };
+    } finally { if (vp === 'phone' && vp0) await page.setViewport(vp0); }
+  },
+
   async 'phone-capture'(page, base, vp) {
     if (vp === 'phone') {
       await page.setViewport({ width: 1440, height: 900 });

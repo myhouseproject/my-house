@@ -95,8 +95,10 @@ export interface ProjectRuntime {
   /** Save the draft as a new version in the project store (local-first; no GitHub, no token). */
   save(message?: string): Promise<{ version: string }>;
   history(limit?: number): Promise<{ id: string; message: string; at: string }[]>;
-  exportBundle(): Promise<Blob>;                     // .myhouse.json with all workspaces, files and blobs
-  importBundle(file: File): Promise<{ workspaces: string[] }>;
+  /** .myhouse.json: every workspace (a full backup of this device), or with `workspace` that workspace only (#857). */
+  exportBundle(opts?: { workspace?: string }): Promise<Blob>;
+  /** Import a .myhouse.json; with `workspaces`, only those of the file (#857). */
+  importBundle(file: File, opts?: { workspaces?: string[] }): Promise<{ workspaces: string[] }>;
 
   component(id: ComponentId): LoadedComponent | undefined;
   find(query: string): { kind: 'component' | 'element'; id: string; label: string; urn?: Urn }[];
