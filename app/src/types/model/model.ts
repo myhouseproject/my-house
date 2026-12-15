@@ -145,6 +145,7 @@ export interface Surface {
   holes: P2[][];                                  // hole outlines in the surface frame (contract truth)
   openings: { urn: string; x: number; y: number; w: number; h: number }[];   // the opening cutting each hole (same order)
   grossArea_m2: number; netArea_m2: number; perimeter_m: number; datum: 'core' | 'finished'; status: Status;
+  roomName?: string;                              // SurfaceSet@1.3: the name the user gave the room
 }
 export interface SurfaceSet { surfaces: Surface[]; status?: ReadingStatus }
 
