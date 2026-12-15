@@ -728,9 +728,12 @@ export default function FloorplanEditor(props: EditorProps) {
     },
     roomMeta: (id: string) => roomMeta(parts, id),
     floorFinish: (id: string) => {
-      const f = floorFinishOf(props.inputs, `${ws}/${compId}`, id);
-      const src = f && component.component.connectors.find(k => k.id === f.connectorId)?.source.component;
-      return { text: f?.text, open: src && props.openComponent ? () => props.openComponent!(src, [`${ws}/${compId}#${id}.F`]) : undefined };
+      // #929: the Finishes item is usually wired to the building model, not to this plan – read every Finishes item
+      const connected = (props.inputs.finishes ?? []).map(x => ({ source: component.component.connectors.find(k => k.id === x.connectorId)?.source.component ?? '', payload: x.payload }));
+      const others = Object.values(props.project?.components ?? {}).filter(c => c.component.type.id === 'myhouse.cladding' && !c.component.lifecycle.deleted && !connected.some(x => x.source === c.component.id))
+        .map(c => ({ source: c.component.id, payload: props.outputOf?.(`${ws}/${c.component.id}`, 'layout') }));
+      const f = floorFinishOf([...connected.filter(x => x.source), ...others], `${ws}/${compId}`, id);
+      return { text: f?.text, open: f && props.openComponent ? () => props.openComponent!(f.source, [`${ws}/${compId}#${id}.F`]) : undefined };
     },
     explain: props.explain ? (id: string, field?: string) => props.explain!(urn(id), field) : undefined,
     north: { deg: planNorthDeg(settings), ...(readOnly ? {} : { set: setNorth }) },
