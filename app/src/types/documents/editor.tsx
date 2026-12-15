@@ -19,7 +19,7 @@ import { Button, FieldList, Input, ListRows, PropsSection, Select, StateView, Te
 import { FILES, ICON, KINDS, versionCount, type FileEntry, type FilesPart, type Kind } from './model';
 import { KIND_LABEL } from './labels';
 import { isImage, isPdf } from './compute';
-import { takeFiles } from '../../sdk/pendingFiles';
+import { onFiles, takeFiles } from '../../sdk/pendingFiles';
 import { candidates, planUseAs, suggest, USE_AS, type Command, type UseAs } from './useas';
 import './documents.css';
 
@@ -115,7 +115,12 @@ export default function DocumentsEditor(props: EditorProps) {
     } finally { setBusy(false); }
   };
 
-  useEffect(() => { const p = takeFiles(id); if (p?.files.length) void add(p.files, p.use); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // files chosen on Home "I have a plan": before this editor opened (taken now) or after it (the chooser closed later, #840)
+  const addRef = useRef(add); addRef.current = add;
+  useEffect(() => {
+    const p = takeFiles(id); if (p?.files.length) void add(p.files, p.use);
+    return onFiles(id, q => { if (q.files.length) void addRef.current(q.files, q.use); });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const useAs = (f: FileEntry, use: UseAs, target?: string) => {
     if (!transact) { setErr({ text: '“Use as” is not available in this view. Open the project in the app to connect the file.' }); return; }
     try {
