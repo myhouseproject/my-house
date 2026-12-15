@@ -179,3 +179,12 @@ describe('room number on tiler sheets (OUT-SHEET-016, #837)', () => {
     expect(planned.find(p => p.id === 'T-R03-overview')!.title.startsWith('R03 – ')).toBe(true);
   });
 });
+
+describe('#878: a schedule on a sheet counts as one of its drawings', () => {
+  it('viewports and placed schedules both count', async () => {
+    const { drawingsOn } = await import('./model');
+    expect(drawingsOn({ viewports: [], tables: [{}] })).toBe(1);
+    expect(drawingsOn({ viewports: [{}, {}], tables: [{}] })).toBe(3);
+    expect(drawingsOn({})).toBe(0);
+  });
+});

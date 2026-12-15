@@ -21,6 +21,7 @@ const newest = (p: ShopProduct | undefined, unit?: string) =>
   (p?.prices ?? []).filter(x => unit === undefined || x.unit === unit).sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')))[0];
 
 /** Owner of a row for 'Edit at source': the part that owns the first scope element ('<ws>/<component>#<id>'), else the input's source. */
+const ownerOf = (scope: string[]) => scope[0]?.match(/^[^/#]+\/([^/#]+)#/)?.[1];
 function sourceFor(scope: string[], fallback?: string): { component: string; element: string } | undefined {
   const m = scope[0]?.match(/^[^/#]+\/([^/#]+)#/);
   return m ? { component: m[1], element: scope[0] } : fallback ? { component: fallback, element: scope[0] ?? '' } : undefined;
@@ -41,8 +42,13 @@ export function shoppingRows(quantities: QuantitiesIn[], located: Located[], pro
   const roomOf = { get: (u: string) => placed.get(u) ?? within(u) ?? rooms.find(r => { const b = u.includes('#') ? r : short(r); return u === b || u.startsWith(`${b}.`); }) ?? (rooms.length === 1 ? rooms[0] : undefined) };
   const find = (id?: string) => (id ? products.find(p => p.urn === id || p.id === id || p.urn.endsWith(`#${id}`) || p.urn.endsWith(`/${id}`)) : undefined);
   const rows: Row[] = [];
+  const excludedIds = new Set([...excluded].map(k => k.slice(k.indexOf('#') + 1)));
   quantities.forEach((q, qi) => {
-    const left = (l: { id: string; scope: string[] }) => { const c = sourceFor(l.scope, sources[qi])?.component; return c !== undefined && excluded.has(`${c}#${l.id}`); };
+    const left = (l: { id: string; scope: string[] }) => {
+      if (ownerOf(l.scope)) return excluded.has(`${ownerOf(l.scope)}#${l.id}`);
+      // no owner in the scope (free surfaces 'free:…'): the estimate keyed it by its own connector, unseen here (#953)
+      return excludedIds.has(l.id) || (sources[qi] !== undefined && excluded.has(`${sources[qi]}#${l.id}`));
+    };
     const lines = (q.lines ?? []).filter(l => l.qty > 0 && !left(l));
     // per product: the unit that gets costed – the newest price among the units this input has lines in
     const costUnit = new Map<string, string | undefined>();

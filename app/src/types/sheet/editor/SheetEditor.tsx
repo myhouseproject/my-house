@@ -22,7 +22,7 @@ import { summarizeSources } from '../compute';
 import { nextId } from '../commands';
 import { viewSize, viewportFrame } from '../layout';
 import { arrangeViews, placeOn, placeTable, type ArrangeItem } from '../arrange';
-import { SHEETS, SheetSetSchema, sheetNo, watermarkOf, type SheetOutput, type SheetSetPart, type Stage, type ViewportPart } from '../model';
+import { SHEETS, SheetSetSchema, drawingsOn, sheetNo, watermarkOf, type SheetOutput, type SheetSetPart, type Stage, type ViewportPart } from '../model';
 import { planSheets, sourcesOf } from '../pages';
 import { renderSheet, type RenderCtx } from '../render';
 import { download, fileName, pdfBytes, sha256Hex } from './export';
@@ -445,7 +445,7 @@ export default function SheetEditor(props: EditorProps) {
     setSheetScale, place, selectView: (id: string | null) => { if (sheet) select(sheet.id, id); }, resetView, removeView, deleteSheet, moveSheet,
   };
   const summary = planned.length
-    ? `Sheets: ${planned.length}. Sheet ${p ? (p.kind === 'views' ? sheetNo(p.id) : idx + 1) : ''} “${p?.title ?? ''}”, ${p?.size ?? ''} ${p?.orientation ?? ''}${sheet ? `, ${sheet.viewports.length} drawing${sheet.viewports.length === 1 ? '' : 's'}${scalesHere.length ? ` at ${scalesHere.map(s => `1:${s}`).join(', ')}` : ''}` : ''}.${reviewSheets.length ? ` To review: ${reviewSheets.map(sheetNo).join(', ')}.` : ''}`
+    ? `Sheets: ${planned.length}. Sheet ${p ? (p.kind === 'views' ? sheetNo(p.id) : idx + 1) : ''} “${p?.title ?? ''}”, ${p?.size ?? ''} ${p?.orientation ?? ''}${sheet ? `, ${drawingsOn(sheet)} drawing${drawingsOn(sheet) === 1 ? '' : 's'}${scalesHere.length ? ` at ${scalesHere.map(s => `1:${s}`).join(', ')}` : ''}` : ''}.${reviewSheets.length ? ` To review: ${reviewSheets.map(sheetNo).join(', ')}.` : ''}`
     : `No sheets yet. The project has ${views.length} drawing${views.length === 1 ? '' : 's'} to place.`;
   const hint = busy ?? (vp ? `Selected: ${vpTitle} at 1:${vp.scale}. Drag it, or use the arrow keys (Shift moves 10 mm).`
     : sheet ? `Sheet ${sheetNo(sheet.id)} of ${planned.length}. Click a drawing on the sheet to move it or change its scale.`

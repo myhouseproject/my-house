@@ -9,7 +9,8 @@ import { frameOf, readPart, useEditorChrome } from '../../sdk';
 import { Button, Input, PropsSection, Select, StateView } from '../../sdk/ui/kit';
 import { estimate, unitText, type CostRow, type PriceFrom } from './compute';
 import { STAGE_LABEL, stageOptions } from '../../contracts/stageLabels';
-import type { BuildStage } from '../../contracts/stages';
+import { useStageFilter } from '../../sdk/stageFilter';
+import { rowStage, sliceByStage, type ItemOf } from './stageSlice';
 import { CostsPart, PART, UNITS, VAT_RATES, type ExtraLine } from './model';
 
 const ICON = {
@@ -87,11 +88,16 @@ export default function CostsEditor(props: EditorProps) {
     return { ...x, rows: x.rows.map(r => (r.via && via.get(r.via) ? { ...r, source: via.get(r.via)! } : r)) }; }, [part, inputs, component.component.connectors]);
   const run = (type: string, payload: unknown, label?: string) => { if (!ro) dispatch(type, payload as Json, label ? { label } : undefined); };
   const nameOf = (id: string) => project.components[id]?.component.name ?? id;
+  // #849: the top-bar stage slicer shows only that stage's rows and sums them again (a view; the output stays whole)
+  const stageF = useStageFilter();
+  const itemOf: ItemOf = id => { const c = project.components[id]?.component; return c ? { type: c.type.id, settings: c.settings } : undefined; };
+  const v = useMemo(() => sliceByStage(e, stageF, itemOf), [e, stageF, project.components]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stageText = (r: CostRow) => { const s = rowStage(r, itemOf); return s ? STAGE_LABEL[s]?.en ?? s : 'In no stage'; };
   const groups = useMemo(() => {
     const m = new Map<string, CostRow[]>();
-    for (const r of e.rows) { const k = r.extra ? '' : r.source; (m.get(k) ?? m.set(k, []).get(k)!).push(r); }
+    for (const r of v.rows) { const k = r.extra ? '' : r.source; (m.get(k) ?? m.set(k, []).get(k)!).push(r); }
     return [...m.entries()].sort((a, b) => (a[0] === '' ? 1 : b[0] === '' ? -1 : 0));
-  }, [e.rows]);
+  }, [v.rows]);
   const fileName = `${component.component.name.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase() || 'cost-estimate'}.csv`;
   const exportCsv = () => { download(fileName, toCsv(e.rows, nameOf, e)); frame?.report?.(csvReport(e.rows, fileName)); };
   const basis = drawingBasis(e.rows), stales = staleLines(part, basis);
@@ -110,8 +116,8 @@ export default function CostsEditor(props: EditorProps) {
     trailing: [{ id: 'costs.export', label: 'Export to Excel (CSV)', icon: ICON.export, keywords: ['csv', 'excel', 'xlsx', 'download'], run: exportCsv, ...(empty ? { disabled: empty } : {}) }],
     panes: { props: { subtitle: 'Cost estimate', render: c => <CostsProps part={part} readOnly={ro || c.readOnly} run={run} e={e} basis={basis} nameOf={nameOf} /> } },
     status: {
-      hint: !e.rows.length ? 'Connect items with quantities, or add your own lines in Properties.' : e.unpriced ? 'Type a unit price into an empty cell to count that line.' : 'Click a price to change it. Leave it empty to use the listed price again.',
-      facts: [{ id: 'net', text: `Net ${money(e.net)} PLN` }, { id: 'gross', text: `Gross ${money(e.gross)} PLN` }, ...(e.unpriced ? [{ id: 'unpriced', text: `${e.unpriced} without a price`, tone: 'warning' as const }] : []),
+      hint: stageF && v.hidden ? `Construction stage filter: ${v.rows.length} of ${e.rows.length} lines shown, totals for those lines only.` : !e.rows.length ? 'Connect items with quantities, or add your own lines in Properties.' : e.unpriced ? 'Type a unit price into an empty cell to count that line.' : 'Click a price to change it. Leave it empty to use the listed price again.',
+      facts: [{ id: 'net', text: `Net ${money(v.net)} PLN` }, { id: 'gross', text: `Gross ${money(v.gross)} PLN` }, ...(v.unpriced ? [{ id: 'unpriced', text: `${v.unpriced} without a price`, tone: 'warning' as const }] : []),
         ...(stale ? [{ id: 'stale', text: `${stale} of your lines to check`, tone: 'warning' as const }] : [])],
     },
     canvasSummary: `Cost estimate: ${e.rows.length} lines, net ${money(e.net)} PLN, gross ${money(e.gross)} PLN`,
@@ -121,26 +127,28 @@ export default function CostsEditor(props: EditorProps) {
   return (
     <div className="co" data-canvas-focus="" tabIndex={-1} role="region" aria-label="Cost estimate">
       <div className="co-sum" role="group" aria-label="Totals">
-        <div className="co-card"><span>Total (net)</span><strong>{money(e.net)} PLN</strong></div>
-        {(e.rates.length ? e.rates : [{ rate: part.vat, vat: 0 }]).map(x => <div key={x.rate} className="co-card"><span>VAT {pct(x.rate)}</span><strong>{money(x.vat)} PLN</strong></div>)}
-        <div className="co-card is-main"><span>Total (gross)</span><strong>{money(e.gross)} PLN</strong></div>
-        {e.unpriced > 0 && <div className="co-card is-warn"><span>Without a price</span><strong>{e.unpriced} {e.unpriced === 1 ? 'line' : 'lines'}</strong></div>}
+        <div className="co-card"><span>Total (net)</span><strong>{money(v.net)} PLN</strong></div>
+        {(v.rates.length ? v.rates : [{ rate: part.vat, vat: 0 }]).map(x => <div key={x.rate} className="co-card"><span>VAT {pct(x.rate)}</span><strong>{money(x.vat)} PLN</strong></div>)}
+        <div className="co-card is-main"><span>Total (gross)</span><strong>{money(v.gross)} PLN</strong></div>
+        {v.unpriced > 0 && <div className="co-card is-warn"><span>Without a price</span><strong>{v.unpriced} {v.unpriced === 1 ? 'line' : 'lines'}</strong></div>}
       </div>
       {!e.rows.length
         ? <StateView kind="empty" title="No lines yet" text="This estimate prices the quantities of the items it is connected to: kitchen, furniture, finishes, lights, plumbing. Add one of those to the workspace, or add your own lines (labour, transport) in Properties." />
         : <table className="co-grid">
-          <thead><tr><th scope="col">Count</th><th scope="col">Item</th><th scope="col">Product</th><th scope="col" className="r">Qty</th><th scope="col">Unit</th><th scope="col" className="r">Unit price (net PLN)</th><th scope="col">Price from</th><th scope="col" className="r">Total (net PLN)</th><th scope="col">VAT</th></tr></thead>
+          <thead><tr><th scope="col">Count</th><th scope="col">Item</th><th scope="col">Product</th><th scope="col" className="r">Qty</th><th scope="col">Unit</th><th scope="col" className="r">Unit price (net PLN)</th><th scope="col">Price from</th><th scope="col" className="r">Total (net PLN)</th><th scope="col">VAT</th><th scope="col">Stage</th></tr></thead>
           {groups.map(([src, rows]) => {
             const sub = rows.reduce((a, r) => a + r.total, 0);
             return <tbody key={src || 'own'}>
-              <tr className="co-group"><th scope="rowgroup" colSpan={7}>{src ? nameOf(src) : 'Your lines'}</th><td className="r num">{money(sub)}</td><td /></tr>
+              <tr className="co-group"><th scope="rowgroup" colSpan={7}>{src ? nameOf(src) : 'Your lines'}</th><td className="r num">{money(sub)}</td><td /><td /></tr>
               {rows.map(r => <tr key={r.key} id={rowId(r.key)} tabIndex={-1} className={r.excluded ? 'is-out' : r.price === null ? 'is-unpriced' : undefined}>
                 <td>{r.extra
                   ? <Button size="sm" variant="ghost" disabled={ro} onClick={() => run('costs.putLine', { id: r.key, remove: true }, `Remove ${r.item}`)} aria-label={`Remove ${r.item}`}>Remove</Button>
                   : <input type="checkbox" checked={!r.excluded} disabled={ro} aria-label={`Count ${r.item}`} onChange={ev => run('costs.setPrice', { key: r.key, excluded: !ev.target.checked })} />}</td>
-                <td>{r.item}{r.extra && r.stage ? <span className="co-sup"> · {STAGE_LABEL[r.stage as BuildStage]?.en ?? r.stage}</span> : null}
+                <td>{r.item}
                   {r.link && !r.linkGone ? <span className="co-sup"> · follows <button type="button" className="co-link" onClick={() => showRow(r.link!)}>{rowOf(r.link)?.item ?? r.link}</button></span> : null}
                   {r.linkGone ? <span className="co-warn"> · the quantity it followed is gone</span> : null}
+                  {r.carried ? <span className="co-sup"> · your price from <button type="button" className="co-link" onClick={() => showRow(r.carried!)}>{rowOf(r.carried)?.item ?? r.carried}{(() => { const x = rowOf(r.carried!); return x ? ` (${unitText(x.unit)})` : ''; })()}</button>, converted</span> : null}
+                  {r.typedElsewhere ? <span className="co-warn"> · your price on <button type="button" className="co-link" onClick={() => showRow(r.typedElsewhere!)}>{rowOf(r.typedElsewhere)?.item ?? r.typedElsewhere}{(() => { const x = rowOf(r.typedElsewhere!); return x ? ` (${unitText(x.unit)})` : ''; })()}</button> is not counted: the product has no pack or tile size to convert it. Type the price here.</span> : null}
                   {r.extra && stales.has(r.key) ? <span className="co-warn"> · the drawing changed since you typed this quantity <Button size="sm" variant="ghost" disabled={ro} onClick={() => run('costs.putLine', { id: r.key, basis }, `Keep ${r.item}`)}>Still right</Button></span> : null}</td>
                 <td>{r.product}{r.supplier ? <span className="co-sup"> · {r.supplier}</span> : null}</td>
                 <td className="r num">{r.qty.toLocaleString('en-GB', { maximumFractionDigits: 2 })}</td>
@@ -152,14 +160,15 @@ export default function CostsEditor(props: EditorProps) {
                 <td className={`co-from is-${r.from}`}>{r.excluded ? 'Left out' : FROM[r.from]}</td>
                 <td className="r num">{r.price === null || r.excluded ? '–' : money(r.total)}</td>
                 <td><select className="co-vat" aria-label={`VAT of ${r.item}`} value={String(r.vatRate)} disabled={ro || r.excluded} onChange={ev => { const v = Number(ev.target.value); if (r.extra) run('costs.putLine', { id: r.key, vat: v }); else run('costs.setPrice', { key: r.key, vat: v === part.vat ? null : v }); }}>
-                  {[...new Set([...VAT_RATES, r.vatRate])].map(v => <option key={v} value={String(v)}>{pct(v)}</option>)}</select></td>
+                  {[...new Set([...VAT_RATES, r.vatRate])].map(x => <option key={x} value={String(x)}>{pct(x)}</option>)}</select></td>
+                <td className="co-stage">{stageText(r)}</td>
               </tr>)}
             </tbody>;
           })}
           <tfoot>
-            <tr><th scope="row" colSpan={7}>Total (net)</th><td className="r num">{money(e.net)}</td><td /></tr>
-            {e.rates.map(x => <tr key={x.rate}><th scope="row" colSpan={7}>VAT {pct(x.rate)} (on {money(x.net)})</th><td className="r num">{money(x.vat)}</td><td /></tr>)}
-            <tr className="is-main"><th scope="row" colSpan={7}>Total (gross)</th><td className="r num">{money(e.gross)}</td><td /></tr>
+            <tr><th scope="row" colSpan={7}>Total (net)</th><td className="r num">{money(v.net)}</td><td colSpan={2} /></tr>
+            {v.rates.map(x => <tr key={x.rate}><th scope="row" colSpan={7}>VAT {pct(x.rate)} (on {money(x.net)})</th><td className="r num">{money(x.vat)}</td><td colSpan={2} /></tr>)}
+            <tr className="is-main"><th scope="row" colSpan={7}>Total (gross)</th><td className="r num">{money(v.gross)}</td><td colSpan={2} /></tr>
           </tfoot>
         </table>}
       {e.skipped > 0 && <div className="co-note" role="note">
