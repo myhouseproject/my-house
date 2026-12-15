@@ -26,6 +26,7 @@ export class SelectTool implements Tool {
   readonly id = 'select';
   private press: { at: Pt; hit: string | null; shift: boolean; ctrl: boolean } | null = null;
   private drag: Drag | null = null;
+  private roDrag: { start: Pt } | null = null;
   /** Dragging a room: its walls go with it (round 8: a kitchen could not be put next to the bathroom). */
   private roomDrag: { id: string; start: Pt; v: Pt; moved: boolean; ids: string[] } | null = null;
   private band: Band | null = null;
@@ -63,6 +64,8 @@ export class SelectTool implements Tool {
       return;
     }
     const k = p.hit ? this.kindOf(p.hit) : null;
+    // read-only: dragging an element is refused, and the move says why once (#845)
+    this.roDrag = p.hit && (k !== null || roomOf(this.ctx.sol(), p.hit)) && !p.shift && !p.ctrl && this.ctx.readOnly?.() ? { start: p.world } : null;
     if (p.hit && (k === 'wall' || k === 'opening') && !p.shift && !p.ctrl && !this.ctx.readOnly?.()) this.drag = { kind: k, id: p.hit, start: p.world, delta: 0, moved: false };
     else if (p.hit && roomOf(this.ctx.sol(), p.hit) && !p.shift && !p.ctrl && !p.touch && !this.ctx.readOnly?.()) this.roomDrag = { id: p.hit, start: p.world, v: [0, 0], moved: false, ids: [] };
     else if (!p.hit && !p.touch) this.band = { start: p.world, cur: p.world };
@@ -70,6 +73,10 @@ export class SelectTool implements Tool {
 
   move(p: PointerInfo) {
     const tol = this.ctx.tol();
+    if (this.roDrag) {
+      if (dist(p.world, this.roDrag.start) >= tol) { this.roDrag = null; this.ctx.blocked?.(); }
+      return;
+    }
     if (this.endDrag) {
       const d = this.endDrag;
       if (!d.moved && dist(p.world, d.start) < tol * 0.5) return;
@@ -100,7 +107,7 @@ export class SelectTool implements Tool {
   }
 
   up(p: PointerInfo) {
-    const press = this.press; this.press = null;
+    const press = this.press; this.press = null; this.roDrag = null;
     if (this.endDrag) {
       const d = this.endDrag; this.endDrag = null;
       this.ctx.preview(null);
@@ -130,7 +137,7 @@ export class SelectTool implements Tool {
       }
     }
     const hit = press?.hit ?? p.hit ?? null;
-    if (hit && (hit.startsWith('dim:') || hit.startsWith('ddim:') || hit.startsWith('odim:'))) { this.openDim(hit); return; }
+    if (hit && (hit.startsWith('dim:') || hit.startsWith('ddim:') || hit.startsWith('odim:'))) { if (this.ctx.readOnly?.()) this.ctx.blocked?.(); else this.openDim(hit); return; }
     this.dim = null; this.last = null;
     this.ctx.select(clickSelect(this.ctx.selection(), hit, { shift: press?.shift ?? p.shift, ctrl: press?.ctrl ?? p.ctrl }));
   }

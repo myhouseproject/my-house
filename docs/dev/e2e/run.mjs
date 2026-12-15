@@ -1817,6 +1817,15 @@ FLOWS['view-edit'] = async (page, base, vp) => {
   // 7. View changes nothing: Ctrl Z is ignored, the canvas has no drawing tool
   await page.focus('[data-canvas-focus]'); await ctrl('z'); await sleep(600);
   if ((await walls()) !== saved + 1) throw new Error('Ctrl Z changed the item in View mode');
+  // 8. an edit attempt in View says why and offers Edit (#845), never the past-version text (a reload within two
+  //    minutes of creating the item reopens it in Edit, so switch to View first; nothing is unsaved, so no question)
+  if (await has('[data-testid="mode-view"]')) { await page.click('[data-testid="mode-view"]'); await sleep(400); }
+  await page.focus('[data-canvas-focus]'); await page.keyboard.press('ArrowRight'); await sleep(200); await page.keyboard.press('ArrowRight');   // select, then try to move
+  const said = await page.waitForSelector('[data-testid="notice-message"]', { timeout: 5000 }).then(e => e.evaluate(n => n.textContent)).catch(() => '');
+  if (!/You are in View mode\. Select Edit to change this item\./.test(said)) throw new Error(`an edit attempt in View said: "${said}"`);
+  if (/past version/i.test(said)) throw new Error('View mode reported a past version');
+  await page.click('[data-testid="notice-message"] .sh-message__action'); await sleep(400);
+  if (!(await has('[data-testid="mode-save"]'))) throw new Error('the Edit action of the View-mode message did not switch to Edit');
   return { ws, walls: saved + 1 };
 };
 

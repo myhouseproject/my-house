@@ -17,7 +17,7 @@ export type Notice =
   | { kind: 'refreshed'; text: Text; action?: { label: Text; run(): void } }
   | { kind: 'decision'; id: string; part?: ComponentId; title: Text; body: Text; actions: NoticeAction[] }
   | { kind: 'error'; text: Text; details?: string; action?: { label: Text; run(): void } }
-  | { kind: 'transient'; text: Text };
+  | { kind: 'transient'; text: Text; action?: { label: Text; run(): void } };
 
 /** What the single message slot shows (a transient, or a result/refresh while no status bar is mounted). */
 export interface Shown {
@@ -63,7 +63,7 @@ export function createNotifier(labels: NotifyLabels = { undo: 'Undo' }, now: () 
 
   function notify(n: Notice): void {
     switch (n.kind) {
-      case 'transient': set({ message: show({ kind: 'transient', text: n.text }) }); return;
+      case 'transient': set({ message: show({ kind: 'transient', text: n.text, ...(n.action ? { action: n.action } : {}) }) }); return;
       case 'result':
       case 'refreshed': {
         const action = n.kind === 'result' ? (n.undo ? { label: labels.undo, run: n.undo } : undefined) : n.action;
