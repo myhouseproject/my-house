@@ -2,6 +2,8 @@ name: Build, test and publish the app
 
 on:
   pull_request:
+    # spec-engine audit docs contain no app code, so they skip the build, e2e and bench jobs
+    paths-ignore: ['.spec-engine/**']
   push:
     branches: ['main']
   workflow_dispatch:
