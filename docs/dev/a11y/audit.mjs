@@ -8,12 +8,12 @@
 // script runs in CI on synthetic data. Usage: node docs/dev/a11y/audit.mjs [app/dist] [out.json]
 // Env: E2E_LOCALE=en|pl (UI locale set explicitly before the app loads; default en).
 import { writeFileSync } from 'node:fs';
-import { LOCALE, chromePath, floorPlanId, loadPuppeteer, seedSynthetic, serve, setLocale } from '../perf/lib.mjs';
+import { CHROME_ARGS, LOCALE, chromePath, floorPlanId, loadPuppeteer, seedSynthetic, serve, setLocale } from '../perf/lib.mjs';
 
 const dist = process.argv[2] ?? 'app/dist', out = process.argv[3];
 const puppeteer = await loadPuppeteer();
 const srv = await serve(dist);
-const browser = await puppeteer.launch({ executablePath: chromePath(), args: ['--no-sandbox'], headless: 'new' });
+const browser = await puppeteer.launch({ executablePath: chromePath(), args: CHROME_ARGS, headless: 'new' });
 
 function inPage() {
   const v = [];

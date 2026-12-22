@@ -11,6 +11,9 @@ export async function loadPuppeteer() {
   try { return req(id); } catch { return (await import(id)).default; }
 }
 export const chromePath = () => process.env.CHROME ?? '/usr/bin/google-chrome';
+/** Launch flags for headless runs. CI runners have no GPU, and Chrome 159 no longer falls back to software WebGL by
+ *  itself, so ask for SwiftShader; without it every 3D view shows its error state. */
+export const CHROME_ARGS = ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.map': 'application/json', '.woff2': 'font/woff2' };
 /** Static server for app/dist on a free port. */

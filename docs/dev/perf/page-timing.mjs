@@ -1,12 +1,12 @@
 // Workspace page load budget (E38-F02-S01): cold navigation to #/w/<ws> until the project Parts table has rows.
 // Usage: node docs/dev/perf/page-timing.mjs [app/dist] [out.json]   (budget 1500 ms; exit 1 when exceeded)
 import { writeFileSync } from 'node:fs';
-import { chromePath, loadPuppeteer, seedSynthetic, serve } from './lib.mjs';
+import { CHROME_ARGS, chromePath, loadPuppeteer, seedSynthetic, serve } from './lib.mjs';
 
 const dist = process.argv[2] ?? 'app/dist', out = process.argv[3];
 const puppeteer = await loadPuppeteer();
 const srv = await serve(dist);
-const browser = await puppeteer.launch({ executablePath: chromePath(), args: ['--no-sandbox'], headless: 'new' });
+const browser = await puppeteer.launch({ executablePath: chromePath(), args: CHROME_ARGS, headless: 'new' });
 try {
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 900 });

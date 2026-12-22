@@ -123,7 +123,7 @@ Evidence: `src/types/floorplan/walltypes-house.test.ts`
 Given a selected wall  
 When I choose "Save as a wall type"  
 Then its layers become a named type in one undo step  
-Evidence: code only, no test: `src/types/floorplan/editor/PropsPane.tsx`
+Evidence: `src/types/floorplan/editor/walltype-save.test.tsx`
 
 ### S-364: Wall types have one owner across storeys (#364) `observed`
 Given two storeys  
@@ -497,25 +497,25 @@ When I save it in the Catalog
 Then thickness and U are computed and it is published as a wall type  
 Evidence: `src/types/library/library.test.ts`
 
-### S-570: Real Polish wall types (#570) `inferred`
+### S-570: Real Polish wall types (#570) `observed`
 Given the Catalog  
 When I look for Polish wall build-ups  
 Then common ones are offered  
-Evidence: the only criterion is a tester opinion (round 9)
+Evidence: `src/types/floorplan/editor/walltype-catalog.test.ts`
 
 ## [BLD-VMODE] View modes (#823)
 
-### S-824: View mode switcher in Building, Installations and Interior (#824) `inferred`
+### S-824: View mode switcher in Building, Installations and Interior (#824) `observed`
 Given a Building, Installations or Interior item  
 When I open it and switch view mode  
 Then six modes are offered, Plan is default, the mode is saved per item; a room-less Unfolded room falls back to Plan  
-Evidence: no test found for this item
+Evidence: `docs/dev/e2e/run.mjs` flow `view-modes` (passes in CI)
 
-### S-825: Plan mode (#825) `inferred`
+### S-825: Plan mode (#825) `observed`
 Given an item in Plan mode  
 When it draws  
 Then walls, openings, dimensions and rooms of the current level show and no 3D engine loads  
-Evidence: no test found for this item
+Evidence: `docs/dev/e2e/run.mjs` flow `view-modes` (passes in CI)
 
 ### S-826: Plan + wall mode (#826) `observed`
 Given Plan + wall mode  
@@ -529,23 +529,23 @@ When I choose Unfolded room
 Then the plan and all labelled wall elevations show on one screen; without a room the mode is disabled  
 Evidence: `src/shell/wallViews.test.ts`
 
-### S-828: Split 2D/3D mode (#828) `inferred`
+### S-828: Split 2D/3D mode (#828) `observed`
 Given Split 2D/3D mode  
 When I select in one view  
 Then the other selects it too; 3D draws only the current level at lower quality  
-Evidence: no test found for this item
+Evidence: `docs/dev/e2e/run.mjs` flow `view-modes` (passes in CI). Not asserted by any test: 3D draws only the current level at lower quality
 
-### S-829: 3D mode (#829) `inferred`
+### S-829: 3D mode (#829) `observed`
 Given an item  
 When I choose 3D  
 Then every level shows and the engine loads only now  
-Evidence: no test found for this item
+Evidence: `docs/dev/e2e/run.mjs` flow `view-modes` (passes in CI). Not asserted by any test: every level shows
 
-### S-831: View modes stay fast (#831) `inferred`
+### S-831: View modes stay fast (#831) `observed`
 Given only 2D modes used  
 When I work and switch back from 3D  
 Then no 3D code is downloaded in 2D, the canvas is freed and the boot size gate holds  
-Evidence: no test found for this item
+Evidence: `docs/dev/e2e/run.mjs` flows `view-modes` and `wall-views` (pass in CI)
 
 ## Recorded from tests (new closed issues)
 
