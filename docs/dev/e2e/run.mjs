@@ -444,6 +444,50 @@ const FLOWS = {
     return { ws };
   },
 
+  async 'deps-current'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'Dependencies is computer work' };
+    // #930: on the current version, Item › Dependencies lists the connections after Save and in View mode;
+    // the "past version" message is only for an old version
+    const ws = await startTemplate(page, base, 'new-house');
+    await page.waitForSelector('[data-testid="fp-roomsize-w"]', { timeout: 20000 });
+    if (!(await page.$('[data-testid="mode-save"]'))) { await page.click('[data-testid="mode-edit"]'); await page.waitForSelector('[data-testid="mode-save"]', { timeout: 10000 }); }
+    await page.click('[data-testid="fp-roomsize-w"]'); await page.keyboard.type('4');
+    await page.click('[data-testid="fp-roomsize-l"]'); await page.keyboard.type('3');
+    await page.click('[data-testid="fp-roomsize-create"]'); await sleep(1200);
+    if (await page.$eval('[data-testid="mode-save"]', b => b.getAttribute('aria-disabled') !== 'true')) { await page.click('[data-testid="mode-save"]'); await sleep(1200); }
+    await page.keyboard.press('Escape'); await sleep(300);
+    const openDeps = async () => {
+      await page.keyboard.down('Control'); await page.keyboard.press('k'); await page.keyboard.up('Control');
+      await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'top-search', { timeout: 3000 });
+      await page.keyboard.type('Dependencies of this item');
+      await page.waitForFunction(() => [...document.querySelectorAll('[role=listbox] [role=option]')].some(o => /Dependencies of this item/.test(o.textContent)), { timeout: 5000 })
+        .catch(() => { throw new Error('Ctrl K offers no "Dependencies of this item"'); });
+      await page.evaluate(() => [...document.querySelectorAll('[role=listbox] [role=option]')].find(o => /Dependencies of this item/.test(o.textContent))?.click());
+      await page.waitForSelector('[role=dialog]', { timeout: 5000 }); await sleep(600);
+      const d = await page.evaluate(() => { const dl = [...document.querySelectorAll('[role=dialog]')].pop(); return { text: dl.innerText.replace(/\s+/g, ' '), ro: !!dl.querySelector('[data-testid="deps-ro"]'), edit: !!dl.querySelector('[data-testid="deps-edit"]') }; });
+      await page.keyboard.press('Escape'); await sleep(300);
+      return d;
+    };
+    const saved = await openDeps();
+    if (/past version/.test(saved.text)) throw new Error(`after Save, Dependencies says past version: ${saved.text.slice(0, 200)}`);
+    if (saved.ro) throw new Error('after Save in Edit, Dependencies is read-only');
+    await page.click('[data-testid="mode-view"]'); await sleep(800);
+    if (await page.$('[data-testid="unsaved-save"]')) { await page.click('[data-testid="unsaved-save"]'); await sleep(1200); }
+    await page.waitForSelector('[data-testid="mode-edit"]', { timeout: 8000 });
+    const view = await openDeps();
+    if (/past version/.test(view.text)) throw new Error(`in View mode, Dependencies says past version: ${view.text.slice(0, 200)}`);
+    if (!view.ro || !view.edit) throw new Error(`in View mode, Dependencies should list read-only with an Edit button: ${view.text.slice(0, 200)}`);
+    // Finishes from the gallery: the Surfaces row offers a choice
+    const href = await page.evaluate(() => location.hash);
+    await page.goto(`${base}#/create`, { waitUntil: 'domcontentloaded' }); await sleep(1200);
+    await page.evaluate(() => document.querySelectorAll('[data-testid^="ni-group-"][aria-expanded="false"]').forEach(b => b.click())); await sleep(300);
+    const picked = await page.evaluate(() => { const c = document.querySelector('[data-testid="type-myhouse.cladding"]'); c?.click(); return !!c; });
+    if (!picked) throw new Error('the gallery offers no Finishes');
+    await sleep(800);
+    const row = await page.evaluate(() => { const r = document.querySelector('[data-testid="new-input-surfaces"]'); if (!r) return null; const s = r.querySelector('select'); return { options: s ? [...s.options].map(o => o.textContent) : [] }; });
+    if (row && row.options.length < 2) throw new Error(`the Surfaces row offers nothing to pick: ${JSON.stringify(row)}`);
+    return { ws, href, saved: saved.text.slice(0, 120), view: view.text.slice(0, 120), surfaces: row };
+  },
   // #895: Ctrl K "Use in a new item: Schedule" from a floor plan with unsaved edits asks Save / Don't save first, and
   // whichever is picked opens a schedule that exists (it used to be created inside the plan's edit session, so
   // "Don't save" took the new item away and left a dead link)
@@ -2118,7 +2162,7 @@ try {
     const page = await ctx.newPage();
     await setLocale(page, LOCALE);                            // explicit UI locale (E2E_LOCALE, default 'en')
     // items open in Edit and autosave as before View / Edit modes (shell/editMode.ts); 'view-edit' runs without it
-    if (name !== 'view-edit' && name !== 'use-in-new' && name !== 'land-add-discard') await page.evaluateOnNewDocument(() => { try { localStorage.setItem('myhouse.itemMode', 'edit'); } catch { /* storage blocked */ } });
+    if (name !== 'view-edit' && name !== 'deps-current' && name !== 'use-in-new' && name !== 'land-add-discard') await page.evaluateOnNewDocument(() => { try { localStorage.setItem('myhouse.itemMode', 'edit'); } catch { /* storage blocked */ } });
     const errors = [];
     page.on('pageerror', e => errors.push(String(e.message ?? e)));
     if (process.env.E2E_DEBUG) { page.on("console", m => { if (m.type() === "error" || m.type() === "warning") console.log("console:", m.text().slice(0, 300)); }); page.on("pageerror", e => console.log("pageerror:", String(e.message ?? e).slice(0, 300))); }
