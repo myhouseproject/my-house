@@ -15,11 +15,17 @@
 - #908, #861, #901: closed, fixed with tests, but acceptance boxes are unchecked and no evidence section.
 - #440: closed as done, yet has an open question (railing height 1.10 m in the plan, 0.90 m in the test).
 
-- #439 (stair checks) is open, but tests already assert the stair warnings (riser, width, 2h+s, short run).
-- #455 (section box) is open, but the 3D ribbon tests already list a Section box tool.
+- #439 (stair checks) is open and planned, but riser, width and step-proportion warnings already exist in `kernel/building/stair.ts` with tests. Whether they show as "To fix" was not checked.
+- The drawn-railing panel (`types/model/editor/Panels.tsx`) warns that a gallery, landing or balcony railing needs at least 1100 mm. Secondary sources give 0.9 m for single-family houses (`inferred`; official text not read). The owner keeps 1100 mm as the default; the warning wording is open.
 
 ## 4. Questions for the owner
 
-**Q1. Behaviour with tests but no issue.** Answered 2026-12-22 (`confirmed`): closed issues for user-visible behaviour only; internals stay in the spec.
+All answered 2026-12-22 (`confirmed`); each answer is written into its issue.
 
-Already open in the backlog, asked next one at a time: #397, #417, #963, #433, #381, #440.
+- Behaviour with tests but no issue: closed issues for user-visible behaviour only, internals in the spec.
+- #397 copy walls upstairs: follow until moved or reshaped; a deleted wall below leaves the copy, unlinked.
+- #417: contextual ribbon tab for every selectable element, floating buttons stay.
+- #963: Rooms has no gallery card; it comes with each Building.
+- #433: the roof prompt appears when the outline is closed and the user leaves wall drawing.
+- #381: read a supplier PDF specification first.
+- #440: keep 0.90 m on stairs and 1.10 m for drawn railings.
