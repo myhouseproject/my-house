@@ -4,11 +4,12 @@
 
 516 tests had no issue reference. They were sorted by test name, with a closer read only for the candidates for new issues. User-visible behaviour not yet in the backlog became #990 to #996. Internal behaviour is in `spec.md`. The rest repeats behaviour an existing issue already describes, or belongs to another category and is left for its audit: tiling (Interior), measures and queries (Analysis), survey grids (Land).
 
-## 2. Scenarios not yet observed
+## 2. Criteria with no test
 
-- #824, #825, #828, #829, #831 (view modes): no unit test found by item number. `docs/dev/e2e/run.mjs` has view-mode flows that were not run here.
-- #570 (Polish wall types): the only criterion is a tester opinion.
-- #363 (save as wall type): code evidence only, no test.
+- #828: that the split view's 3D side draws only the current level at lower quality.
+- #829: that the 3D view shows every level.
+
+Both live inside the 3D editor component and cannot be asserted without extracting that logic or a new browser flow. View modes #824, #825, #828, #829 and #831 are otherwise exercised by browser flows. #363 and #570 now have tests.
 
 ## 3. Backlog records that disagree with themselves
 
