@@ -4,7 +4,7 @@ One scenario per closed Building item, written by AI from the issue's behaviour 
 
 Tags: `observed` = the closed item has a passing test or code evidence. The tag covers the item; it does not prove that each acceptance criterion has its own test. `inferred` = AI reading. `confirmed` = owner answer (none yet).
 
-**Not covered yet:** behaviour that exists only in tests or code and has no closed item. See `gaps.md`.
+Behaviour found only in tests is below: user-visible behaviour became closed issues, internal behaviour is recorded here only (owner, 2026-12-22).
 
 
 ## [BLD-WALL] Walls (#198)
@@ -546,3 +546,109 @@ Given only 2D modes used
 When I work and switch back from 3D  
 Then no 3D code is downloaded in 2D, the canvas is freed and the boot size gate holds  
 Evidence: no test found for this item
+
+## Recorded from tests (new closed issues)
+
+### S-990: Typed lengths accept expressions, units, decimal comma and relative values (#990) `observed`
+Given a length field  
+When I type `75+100+90cm`, `2,65 m` or `+52,6`  
+Then it is read as a length, a signed value changing the current one; bad input gives a PL/EN message  
+Evidence: tests listed in #990
+
+### S-991: Changing a measured or ordered value asks first (#991) `observed`
+Given a value measured on site or of an ordered element  
+When I edit it  
+Then it is not replaced until I say the change is planned or a correction  
+Evidence: tests listed in #991
+
+### S-992: Change the finish or another non-core layer of one wall side (#992) `observed`
+Given a wall with non-core layers  
+When I set the finish thickness of one side  
+Then that face moves and the room outline follows  
+Evidence: tests listed in #992
+
+### S-993: The plan drawing hatches walls by material, with a legend (#993) `observed`
+Given a floor plan  
+When its drawing is generated  
+Then walls are hatched by material and a legend lists the hatches  
+Evidence: tests listed in #993
+
+### S-994: The plan drawing tags openings and rooms (#994) `observed`
+Given a floor plan  
+When its drawing is generated  
+Then openings are tagged with size and rooms with number, name, area and level  
+Evidence: tests listed in #994
+
+### S-995: Room height labels in 3D never overlap (#995) `observed`
+Given rooms in the 3D view  
+When their height labels collide  
+Then the larger room's label stays and a selected room's always shows  
+Evidence: tests listed in #995
+
+### S-996: List and search the elements of the floor plan (#996) `observed`
+Given the floor plan List pane  
+When I search  
+Then rooms, windows, doors and walls are grouped with counts and filtered  
+Evidence: tests listed in #996
+
+## Internal behaviour (spec only, no issues)
+
+### S-INT-01: Room geometry from walls `observed`
+Given any set of closed walls, in any input order  
+When the plan is solved  
+Then rooms are closed with exact areas, the result is the same on every run and tiny misalignments create no sliver rooms  
+Evidence: `src/kernel/__tests__/property.test.ts`, `src/kernel/__tests__/solve.test.ts`
+
+### S-INT-02: Gaps and near joins `observed`
+Given a wall ending just short of another  
+When the plan is solved  
+Then a small gap still closes the room, a larger one leaves the wall free  
+Evidence: `src/kernel/__tests__/near-tee.test.ts`, `src/kernel/__tests__/corner-gap.test.ts`
+
+### S-INT-03: Bad input `observed`
+Given broken references, zero lengths or overlapping openings  
+When the model is solved  
+Then problems are listed and nothing throws  
+Evidence: `src/kernel/__tests__/solve.test.ts`, `src/kernel/building/building.test.ts`
+
+### S-INT-04: Reference line `observed`
+Given a chain drawn clockwise or counter-clockwise on any reference line  
+When it closes  
+Then interior areas match the chosen reference and exterior layers face outside  
+Evidence: `src/types/floorplan/reference.test.ts`
+
+### S-INT-05: Slabs, roofs and stairs geometry `observed`
+Given storeys with roofs and stairs  
+When the building is derived  
+Then outlines, voids and roof planes are closed and consistent  
+Evidence: `src/kernel/building/building.test.ts`
+
+### S-INT-06: Published data `observed`
+Given a plan or model  
+When it publishes its outputs  
+Then outputs validate against their contracts, ids are unique and every row carries a status  
+Evidence: `src/types/model/model.test.ts`, `src/kernel/semantic/semantic.test.ts`
+
+### S-INT-07: Older data `observed`
+Given a stored plan or model of an older version  
+When it is opened  
+Then it is migrated once and areas are kept  
+Evidence: `src/types/floorplan/floorplan.test.ts`, `src/types/model/model.test.ts`
+
+### S-INT-08: Undo and invariants `observed`
+Given hundreds of random commands with undo and redo  
+When they run  
+Then every invariant holds  
+Evidence: `src/types/floorplan/fuzz.test.ts`, `src/types/model/model.test.ts`
+
+### S-INT-09: 3D scene upkeep `observed`
+Given repeated re-renders  
+When elements change  
+Then only changed meshes are rebuilt and nothing leaks  
+Evidence: `src/types/model/scene/scene.test.ts`, `src/types/model/r2.test.ts`
+
+### S-INT-10: Properties limits `observed`
+Given any selection  
+When Properties are shown  
+Then Basic shows at most 6 main fields with the same commands as Pro, and read-only disables writes  
+Evidence: `src/types/floorplan/editor/chrome.test.tsx`, `src/types/model/editor/chrome.test.tsx`
