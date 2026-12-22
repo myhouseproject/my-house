@@ -5,8 +5,7 @@ Source: GitHub Issues under #197 and the code at commit `a11afa803db404cf5a9fd09
 - Issues crawled: 181 (levels: category 1, item types 2, features, atomic items)
 - Atomic items: 155 (85 closed, 70 open)
 - Open issues labelled `needs decision`: 6
-- Code files in Building scope (types/floorplan, types/model, types/room, types/section, kernel/building, shell/rooms, engine/rules.ts): 242
-- Of those, cited by path in at least one Building issue: 188; not cited: 53
+- Correction (2026-12-22): an earlier version listed 53 code files as not cited by any Building issue. They belong to Interior (`types/room`, `shell/rooms`) and Documents (`types/section`), and issues there cover them. Path citation by folder cannot detect unspecified behaviour, so that measure was dropped. See `gaps.md` for the test-based measure.
 
 ## Features
 
@@ -45,58 +44,3 @@ Source: GitHub Issues under #197 and the code at commit `a11afa803db404cf5a9fd09
 - #440 [BLD-STRUCT-001] Railings on stairs and drawn paths
 - #963 [BLD-ROOMS-003] Rooms: own gallery card or only inside Building?
 
-## Code in Building scope not cited by any Building issue (by path)
-
-- `app/src/shell/rooms/BriefRoom.tsx`
-- `app/src/shell/rooms/RoomStart.tsx`
-- `app/src/shell/rooms/aiKey.ts`
-- `app/src/shell/rooms/assistantAi.ts`
-- `app/src/shell/rooms/bathroom-set.test.ts`
-- `app/src/shell/rooms/brief.test.ts`
-- `app/src/shell/rooms/brief.ts`
-- `app/src/shell/rooms/bring.test.ts`
-- `app/src/shell/rooms/bring.ts`
-- `app/src/shell/rooms/fromsource.test.ts`
-- `app/src/shell/rooms/fromsource.ts`
-- `app/src/shell/rooms/inspirations.test.ts`
-- `app/src/shell/rooms/inspirations.ts`
-- `app/src/shell/rooms/join.test.ts`
-- `app/src/shell/rooms/join.ts`
-- `app/src/shell/rooms/kinds.ts`
-- `app/src/shell/rooms/plan.ts`
-- `app/src/shell/rooms/rooms.test.ts`
-- `app/src/shell/rooms/shapes.ts`
-- `app/src/shell/rooms/walltable.test.ts`
-- `app/src/types/room/bulk.ts`
-- `app/src/types/room/commands.impl.ts`
-- `app/src/types/room/commands.ts`
-- `app/src/types/room/compute.ts`
-- `app/src/types/room/draft.test.ts`
-- `app/src/types/room/draft.ts`
-- `app/src/types/room/editor.tsx`
-- `app/src/types/room/elevation.test.ts`
-- `app/src/types/room/finishes.ts`
-- `app/src/types/room/fixture-rooms.json`
-- `app/src/types/room/fixture-surfaces.json`
-- `app/src/types/room/fixtures.ts`
-- `app/src/types/room/index.ts`
-- `app/src/types/room/model.ts`
-- `app/src/types/room/room.css`
-- `app/src/types/room/room.test.ts`
-- `app/src/types/section/commands.impl.ts`
-- `app/src/types/section/commands.ts`
-- `app/src/types/section/compute.ts`
-- `app/src/types/section/editor.tsx`
-- `app/src/types/section/editorStrings.ts`
-- `app/src/types/section/fixture-building-2.json`
-- `app/src/types/section/fixture-building.json`
-- `app/src/types/section/fixtures.ts`
-- `app/src/types/section/index.ts`
-- `app/src/types/section/model.ts`
-- `app/src/types/section/naming.test.ts`
-- `app/src/types/section/roof.test.ts`
-- `app/src/types/section/roof.ts`
-- `app/src/types/section/section.css`
-- `app/src/types/section/section.test.ts`
-- `app/src/types/section/snap.ts`
-- `app/src/types/section/strings.ts`
