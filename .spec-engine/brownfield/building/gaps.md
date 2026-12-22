@@ -16,7 +16,7 @@
 - #440: closed as done, yet has an open question (railing height 1.10 m in the plan, 0.90 m in the test).
 
 - #439 (stair checks) is open and planned, but riser, width and step-proportion warnings already exist in `kernel/building/stair.ts` with tests. Whether they show as "To fix" was not checked.
-- The drawn-railing panel (`types/model/editor/Panels.tsx`) warns that a gallery, landing or balcony railing needs at least 1100 mm. Secondary sources give 0.9 m for single-family houses (`inferred`; official text not read). The owner keeps 1100 mm as the default; the warning wording is open.
+- The drawn-railing panel (`types/model/editor/Panels.tsx`) warns that a gallery, landing or balcony railing needs at least 1100 mm. Secondary sources give 0.9 m for single-family houses (`inferred`; official text not read). The owner keeps 1100 mm as the default, and chose: warn below 0.9 m, advise below 1.1 m (#999).
 
 ## 4. Questions for the owner
 
