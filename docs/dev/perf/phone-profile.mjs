@@ -5,12 +5,12 @@
 // It looks for the first draggable wall in the plan editor ([data-urn*="#"] or svg [data-kind=wall]); if the editor
 // exposes none, it reports fps for a pan gesture on the editor canvas instead (still a useful frame-rate signal).
 import { writeFileSync } from 'node:fs';
-import { chromePath, floorPlanId, loadPuppeteer, seedSynthetic, serve } from './lib.mjs';
+import { CHROME_ARGS, chromePath, floorPlanId, loadPuppeteer, seedSynthetic, serve } from './lib.mjs';
 
 const dist = process.argv[2] ?? 'app/dist', out = process.argv[3];
 const puppeteer = await loadPuppeteer();
 const srv = await serve(dist);
-const browser = await puppeteer.launch({ executablePath: chromePath(), args: ['--no-sandbox'], headless: 'new' });
+const browser = await puppeteer.launch({ executablePath: chromePath(), args: CHROME_ARGS, headless: 'new' });
 try {
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 900 });

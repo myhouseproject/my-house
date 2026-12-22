@@ -74,7 +74,7 @@
 //                  floor plan's v2 chrome (Draw tab, rcmd-wall, View options); the parts of the new-house project are
 //                  opened one by one (the legacy-adapter check went with the adapter in S7).
 import { writeFileSync } from 'node:fs';
-import { LOCALE, chromePath, loadPuppeteer, serve, setLocale } from '../perf/lib.mjs';
+import { CHROME_ARGS, LOCALE, chromePath, loadPuppeteer, serve, setLocale } from '../perf/lib.mjs';
 
 const dist = process.argv[2] ?? 'app/dist', out = process.argv[3];
 const only = (process.env.E2E_ONLY ?? '').split(',').filter(Boolean);
@@ -1525,8 +1525,10 @@ FLOWS['model-roof'] = async (page, base, vp) => {
   for (const id of ['me-pane', 'me-status', 'me-ribbon', 'me-navbtns']) if (await page.$(`.${id}`)) throw new Error(`the editor still renders its own .${id}`);
   // 3. Roof shape → the roof is added and its Shape field gets the focus
   await page.click('[data-testid="rtab-roof"]'); await sleep(150);
-  await page.click('[data-testid="rcmd-roofShape"]'); await sleep(1200);
-  if ((await page.evaluate(() => document.activeElement?.getAttribute('data-me-focus'))) !== 'shape') throw new Error('"Roof shape" did not focus the Shape field of the new roof');
+  await page.click('[data-testid="rcmd-roofShape"]');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-me-focus') === 'shape', { timeout: 10000 })
+    .catch(() => { throw new Error('"Roof shape" did not focus the Shape field of the new roof'); });
+  await sleep(600);
   const pitchVal = () => page.evaluate(() => document.querySelector('[data-me-focus="pitch"]')?.value ?? '');
   const first = await pitchVal();
   if (first !== '38') throw new Error(`the new roof's pitch is ${first} (expected the 38° default)`);
@@ -2107,7 +2109,7 @@ FLOWS['view-edit'] = async (page, base, vp) => {
 
 const puppeteer = await loadPuppeteer();
 const srv = await serve(dist);
-const browser = await puppeteer.launch({ executablePath: chromePath(), args: ['--no-sandbox'], headless: 'new' });
+const browser = await puppeteer.launch({ executablePath: chromePath(), args: CHROME_ARGS, headless: 'new' });
 const report = [];
 try {
   for (const vp of viewports) for (const [name, flow] of Object.entries(FLOWS)) {
